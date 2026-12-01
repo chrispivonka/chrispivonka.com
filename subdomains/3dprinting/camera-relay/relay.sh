@@ -24,12 +24,18 @@ while true; do
   # hanging forever, so this loop can reconnect. The printer allows only one
   # camera client at a time; a second one (e.g. Bambu Studio, or a test) can
   # kick this relay off and leave ffmpeg waiting on a dead socket.
-  ffmpeg -rtsp_transport tcp -timeout 10000000 -i "$RTSPS_URL" \
+  #
+  # ffmpeg prints its input and output URLs, which contain the printer's
+  # access code and the YouTube stream key, so mask both before they reach
+  # `docker compose logs`. -nostats drops the \r progress line, which would
+  # otherwise sit in sed's buffer.
+  ffmpeg -hide_banner -nostats -rtsp_transport tcp -timeout 10000000 -i "$RTSPS_URL" \
     -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
     -c:v copy \
     -c:a aac -b:a 128k \
     -shortest -fflags +genpts \
-    -f flv "$RTMP_URL"
+    -f flv "$RTMP_URL" 2>&1 \
+    | sed -u -e "s#${YOUTUBE_STREAM_KEY}#<stream-key>#g" -e "s#${BAMBU_ACCESS_CODE}#<access-code>#g"
 
   echo "$(date '+%H:%M:%S') ffmpeg exited (printer offline or stream dropped) — retrying in 10s"
   sleep 10
