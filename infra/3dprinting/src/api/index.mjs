@@ -29,7 +29,10 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
   .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const s3 = new S3Client({});
+// WHEN_REQUIRED: by default SDK v3 bakes a CRC32 checksum of an *empty*
+// body into presigned PutObject URLs (x-amz-checksum-crc32=AAAAAA==), so
+// S3 rejects the browser's real upload with a checksum mismatch.
+const s3 = new S3Client({ requestChecksumCalculation: "WHEN_REQUIRED" });
 
 const ALLOWED_EXTENSIONS = [".3mf", ".stl"];
 const ALLOWED_STATUSES = ["pending", "completed", "rejected"];

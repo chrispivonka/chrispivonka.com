@@ -10,6 +10,27 @@ function updateClock() {
   }
 }
 
+// The API is a Lambda Function URL behind CloudFront OAC. For requests with
+// a body, Lambda rejects the signed request unless the viewer sends the
+// body's SHA-256 (hex) in x-amz-content-sha256 — it doesn't accept unsigned
+// payloads, and CloudFront can't compute the hash itself.
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function apiSend(url, method, payload) {
+  const body = JSON.stringify(payload);
+  return fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "x-amz-content-sha256": await sha256Hex(body)
+    },
+    body
+  });
+}
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = (str === null || str === undefined) ? "" : String(str);
@@ -103,11 +124,7 @@ async function updateStatus(btn) {
   const status = btn.dataset.status;
   btn.disabled = true;
   try {
-    const res = await fetch(`/api/requests/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status })
-    });
+    const res = await apiSend(`/api/requests/${encodeURIComponent(id)}`, "PATCH", { status });
     if (!res.ok) {
       throw new Error(`Update failed (${res.status})`);
     }
