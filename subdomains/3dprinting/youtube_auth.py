@@ -9,14 +9,24 @@ with the browser, from this directory — stdlib only, no Docker needed:
 Reads YOUTUBE_OAUTH_CLIENT_ID / YOUTUBE_OAUTH_CLIENT_SECRET from .env, opens
 Google's consent page, catches the redirect on a loopback port, and writes
 YOUTUBE_OAUTH_REFRESH_TOKEN into .env. The token is never printed.
+
+For the kitty cam channel, store the token in AWS Secrets Manager instead (the
+kittycam stack's stream-lookup Lambda reads it), reusing the same OAuth client:
+
+  python3 youtube_auth.py --aws-secret kittycam/youtube --channel-id UC...
+
+That needs the AWS CLI signed in to your account. Pick the kitty cam channel on
+Google's account chooser; .env is left untouched.
 """
 
+import argparse
 import base64
 import hashlib
 import http.server
 import json
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import urllib.parse
@@ -50,7 +60,30 @@ def write_env(key, value):
     os.chmod(ENV_PATH, mode)
 
 
+def save_to_aws_secret(name, region, payload):
+    """Create or update a Secrets Manager secret without the value touching argv or stdout."""
+    body = json.dumps(payload)
+    base = ["aws", "secretsmanager", "--region", region]
+    put = subprocess.run(base + ["put-secret-value", "--secret-id", name, "--secret-string", "file:///dev/stdin"],
+                         input=body, text=True, capture_output=True)
+    if put.returncode == 0:
+        return
+    if "ResourceNotFoundException" not in put.stderr:
+        sys.exit(f"Could not save the secret {name}: {put.stderr.strip()}")
+    create = subprocess.run(base + ["create-secret", "--name", name, "--secret-string", "file:///dev/stdin"],
+                            input=body, text=True, capture_output=True)
+    if create.returncode != 0:
+        sys.exit(f"Could not create the secret {name}: {create.stderr.strip()}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description="One-time YouTube consent for the live video lookup.")
+    parser.add_argument("--aws-secret", metavar="NAME",
+                        help="store client id/secret + refresh token in this Secrets Manager secret instead of .env")
+    parser.add_argument("--aws-region", default="us-west-2", help="region for --aws-secret (default: us-west-2)")
+    parser.add_argument("--channel-id", help="warn if the approved channel isn't this one (default: YOUTUBE_CHANNEL_ID from .env)")
+    args = parser.parse_args()
+
     client_id = read_env("YOUTUBE_OAUTH_CLIENT_ID")
     client_secret = read_env("YOUTUBE_OAUTH_CLIENT_SECRET")
     if not client_id or not client_secret:
@@ -109,17 +142,24 @@ def main():
     if not refresh:
         sys.exit("Google didn't return a refresh token. Remove this app at "
                  "https://myaccount.google.com/permissions and run this again.")
-    write_env("YOUTUBE_OAUTH_REFRESH_TOKEN", refresh)
+    if args.aws_secret:
+        save_to_aws_secret(args.aws_secret, args.aws_region, {
+            "client_id": client_id, "client_secret": client_secret, "refresh_token": refresh,
+        })
+        where = f"AWS secret {args.aws_secret} ({args.aws_region})"
+    else:
+        write_env("YOUTUBE_OAUTH_REFRESH_TOKEN", refresh)
+        where = ".env"
 
     # Confirm it works and show which channel it's for, so a wrong account is obvious.
     chan = _http_json(f"{API_BASE}/channels?part=snippet&mine=true",
                       headers={"Authorization": f"Bearer {tokens['access_token']}"})
     item = (chan.get("items") or [{}])[0]
     title = (item.get("snippet") or {}).get("title", "(no channel found)")
-    print(f"Saved YOUTUBE_OAUTH_REFRESH_TOKEN to .env. Approved for channel: {title} ({item.get('id', '?')})")
-    expected = read_env("YOUTUBE_CHANNEL_ID")
+    print(f"Saved the refresh token to {where}. Approved for channel: {title} ({item.get('id', '?')})")
+    expected = args.channel_id or ("" if args.aws_secret else read_env("YOUTUBE_CHANNEL_ID"))
     if expected and item.get("id") != expected:
-        print(f"WARNING: expected channel {expected} (YOUTUBE_CHANNEL_ID) but approved a different one. "
+        print(f"WARNING: expected channel {expected} but approved a different one. "
               "Revoke at https://myaccount.google.com/permissions and run this again with the right account.")
 
 

@@ -457,6 +457,45 @@ Resources:
         HostedZoneId: Z2FDTNDATAQYW2
 
   # ──────────────────────────────────────────────
+  # Lambda: keep stream.json on the live YouTube video
+  # ──────────────────────────────────────────────
+  # Every minute, asks the YouTube Data API which broadcast is live on the
+  # kitty cam channel and writes its video ID (or "" when offline) to
+  # stream.json. No-op until the kittycam/youtube secret exists; see SETUP.md.
+  StreamLookupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: app.handler
+      CodeUri: src/stream-lookup/
+      MemorySize: 128
+      Timeout: 30
+      Environment:
+        Variables:
+          BUCKET: !Ref ContentBucket
+          SECRET_ID: kittycam/youtube
+          SECRETS_REGION: us-west-2
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+              Resource: !Sub "${ContentBucket.Arn}/stream.json"
+            - Effect: Allow
+              Action: s3:ListBucket # so a missing stream.json reads as NoSuchKey, not AccessDenied
+              Resource: !GetAtt ContentBucket.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:us-west-2:${AWS::AccountId}:secret:kittycam/youtube-*"
+      Events:
+        EveryMinute:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+
+  # ──────────────────────────────────────────────
   # Monitoring: CloudWatch Alarm + SNS
   # ──────────────────────────────────────────────
   AlarmTopic:
