@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts camera-relay when the printer starts a print and stops it after the
-# printer has been idle for IDLE_GRACE_SEC, so the YouTube stream (and the
+# printer has been idle for IDLE_GRACE_SEC (default 60s), so the YouTube stream (and the
 # container) only run while something is printing.
 #
 # Reads the same printer-status.json the site uses, with the publisher's
@@ -9,13 +9,17 @@
 set -u
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-POLL_SEC="${POLL_SEC:-15}"
-IDLE_GRACE_SEC="${IDLE_GRACE_SEC:-300}"
 STACK="${STACK:-printing3d}"
 
 # Pull only the values we need out of .env (it's not guaranteed to be
 # shell-safe, so don't `source` it).
 envval() { grep -E "^$1=" "$DIR/.env" | head -1 | cut -d= -f2-; }
+
+# How long the printer must stay idle before the stream stops. Set
+# IDLE_GRACE_SEC in .env to change it (restart the service afterwards).
+POLL_SEC="${POLL_SEC:-15}"
+IDLE_GRACE_SEC="${IDLE_GRACE_SEC:-$(envval IDLE_GRACE_SEC)}"
+: "${IDLE_GRACE_SEC:=60}"
 export AWS_ACCESS_KEY_ID="$(envval AWS_ACCESS_KEY_ID)"
 export AWS_SECRET_ACCESS_KEY="$(envval AWS_SECRET_ACCESS_KEY)"
 export AWS_DEFAULT_REGION="$(envval AWS_REGION)"; : "${AWS_DEFAULT_REGION:=us-east-1}"

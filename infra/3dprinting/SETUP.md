@@ -612,7 +612,8 @@ You should see ffmpeg's normal stream-copy output with no repeated
 
 `camera-relay/controller.sh` watches `printer-status.json` and starts the
 relay when a print begins (`PRINTING` or `PAUSED`), then stops the container
-after the printer has been idle for 5 minutes (`IDLE_GRACE_SEC`). While the
+after the printer has been idle for 1 minute (set `IDLE_GRACE_SEC` in `.env`
+to change it, then `systemctl --user restart bambu-camera-controller`). While the
 stream is off the site shows the 3D model instead of a dead player, because
 the publisher only advertises `streamUrl` during a print. Turn on auto-start
 and auto-stop for the stream in YouTube Studio so it goes live and ends with
