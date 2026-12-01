@@ -139,12 +139,23 @@ async function fetchStreamUrl() {
   }
 }
 
+// stream.json is kept on the live video by a Lambda in the kittycam stack, and
+// a new broadcast can get a new video ID, so re-check it while the page is open
+// instead of only at load. Rebuild the player only when the url changes.
+const REFRESH_MS = 60_000;
+let currentUrl;
+
 async function loadStream() {
   const container = document.getElementById("stream-container");
   if (!container) return;
 
   const { type, title } = STREAM_CONFIG;
   const url = await fetchStreamUrl();
+
+  if (url === currentUrl) {
+    return;
+  }
+  currentUrl = url;
 
   if (!url) {
     showOfflineMessage();
@@ -173,12 +184,14 @@ async function loadStream() {
   container.appendChild(embed);
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => {
-    rewriteNavLinks();
-    loadStream();
-  });
-} else {
+function start() {
   rewriteNavLinks();
   loadStream();
+  setInterval(loadStream, REFRESH_MS);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", start);
+} else {
+  start();
 }

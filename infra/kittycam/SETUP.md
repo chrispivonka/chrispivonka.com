@@ -318,6 +318,20 @@ Create `kittycam-deploy-policy.json`:
         "wafv2:DeleteLoggingConfiguration"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "StreamLookupSchedule",
+      "Effect": "Allow",
+      "Action": [
+        "events:PutRule",
+        "events:DescribeRule",
+        "events:DeleteRule",
+        "events:PutTargets",
+        "events:RemoveTargets",
+        "events:ListTargetsByRule",
+        "events:TagResource"
+      ],
+      "Resource": "arn:aws:events:us-east-1:*:rule/kittycam-*"
     }
   ]
 }
@@ -449,6 +463,51 @@ aws secretsmanager update-secret \
 # Then redeploy to update the CSP header
 gh workflow run deploy-kittycam.yml
 ```
+
+---
+
+## 9. Follow the Live Video Automatically (OBS start/stop)
+
+With OBS sending to the channel's stream key, YouTube starts a broadcast when
+you click **Start Streaming** and ends it when you click **Stop**, and a new
+broadcast can get a new video ID. The `StreamLookupFunction` Lambda runs every
+minute, asks the YouTube Data API which broadcast is live on the kitty cam
+channel, and writes its video ID to `stream.json` (an empty url when nothing is
+live, so the page shows "offline"). The open page re-checks `stream.json` every
+minute. This replaces running `scripts/go-live.sh` by hand.
+
+The Lambda does nothing until its secret exists. One-time setup:
+
+1. **Deploy role:** the schedule is an EventBridge rule, so the GitHub deploy
+   role needs the `StreamLookupSchedule` statement shown in 3c. For an existing
+   role, add it on its own:
+
+   ```bash
+   aws iam put-role-policy \
+     --role-name kittycam-deploy-role \
+     --policy-name kittycam-deploy-events \
+     --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["events:PutRule","events:DescribeRule","events:DeleteRule","events:PutTargets","events:RemoveTargets","events:ListTargetsByRule","events:TagResource"],"Resource":"arn:aws:events:us-east-1:*:rule/kittycam-*"}]}'
+   ```
+
+2. **YouTube:** in YouTube Studio, on the kitty cam channel, use **Go live >
+   Stream** and put that stream key into OBS (Settings > Stream > Use Stream
+   Key; don't use "Connect Account", which creates a new broadcast each time).
+   Set the stream to **Unlisted**.
+3. **Sign-in:** reuse the Google Cloud OAuth client from
+   `infra/3dprinting/SETUP.md` step 8e. On a machine with a browser, the AWS
+   CLI signed in, and the 3D printing `.env` (which holds the client ID and
+   secret), run from `subdomains/3dprinting`:
+
+   ```bash
+   python3 youtube_auth.py --aws-secret kittycam/youtube --channel-id <kitty channel ID>
+   ```
+
+   Pick the **kitty cam channel** on Google's account chooser. The script
+   stores `{client_id, client_secret, refresh_token}` in the
+   `kittycam/youtube` secret (us-west-2) and leaves `.env` alone.
+4. Start streaming in OBS. Within about a minute,
+   `aws logs tail /aws/lambda/<StreamLookupFunction name> --region us-east-1`
+   shows `stream.json -> <video id>` and the page shows the stream.
 
 ---
 
