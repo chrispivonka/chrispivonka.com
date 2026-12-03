@@ -86,6 +86,22 @@ function renderRequest(req) {
   `;
 }
 
+// A 403 on the queue can mean "not an admin" or that the API itself
+// refused the request. /api/me works for any signed-in user, so it tells
+// the two apart and shows which account is signed in.
+async function forbiddenMessage() {
+  try {
+    const res = await fetch("/api/me");
+    if (res.ok) {
+      const me = await res.json();
+      return `You're signed in as ${me.email}, which isn't an admin account for this queue.`;
+    }
+    return `The request API refused the call (${res.status}), so the queue can't load right now.`;
+  } catch {
+    return "The request API couldn't be reached, so the queue can't load right now.";
+  }
+}
+
 async function loadRequests() {
   const loading = document.getElementById("loading-state");
   const empty = document.getElementById("empty-state");
@@ -95,7 +111,7 @@ async function loadRequests() {
     const res = await fetch("/api/requests");
     if (res.status === 403) {
       loading.style.display = "none";
-      showBanner("You're logged in, but this page is only visible to the site admin.");
+      showBanner(await forbiddenMessage());
       return;
     }
     if (!res.ok) {

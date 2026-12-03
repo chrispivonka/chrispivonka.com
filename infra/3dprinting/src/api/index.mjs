@@ -6,6 +6,7 @@
  * that arrives without it did not go through CloudFront + a valid session.
  *
  * Routes:
+ *   GET    /api/me                  who am I (email, isAdmin) — any signed-in user
  *   POST   /api/requests            create a request, returns a presigned upload URL
  *   GET    /api/requests            admin only — list all requests
  *   PATCH  /api/requests/{id}       admin only — update status
@@ -157,6 +158,9 @@ export async function handler(event) {
   }
 
   try {
+    if (method === "GET" && path === "/api/me") {
+      return json(200, { email, isAdmin });
+    }
     if (method === "POST" && path === "/api/requests") {
       return await createRequest(email, payload);
     }

@@ -466,6 +466,17 @@ Resources:
       FunctionUrlAuthType: AWS_IAM
       SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
 
+  # Function URLs created since October 2025 also need lambda:InvokeFunction
+  # for the caller; with only InvokeFunctionUrl, Lambda answers every
+  # request from CloudFront with 403 before our code runs.
+  ApiFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFunction
+      Action: lambda:InvokeFunction
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
   LambdaOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
