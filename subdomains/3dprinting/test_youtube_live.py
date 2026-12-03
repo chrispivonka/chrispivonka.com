@@ -94,5 +94,122 @@ class ActiveVideoId(unittest.TestCase):
         self.assertEqual(sum(c.startswith(youtube_live.TOKEN_URL) for c in calls), 1)
 
 
+class FakeApi:
+    """Stands in for YouTubeLive._api: records calls, answers from a script."""
+    def __init__(self, streams, broadcasts=None, errors=None):
+        self.streams = streams
+        self.broadcasts = broadcasts or {}
+        self.errors = errors or {}
+        self.calls = []
+        self._access_token = "tok"
+
+    def _api(self, path, params, json_body=None, method=None):
+        self.calls.append((method or "GET", path, params, json_body))
+        if path in self.errors:
+            raise self.errors[path]
+        if path == "liveStreams":
+            return {"items": self.streams}
+        if path == "liveBroadcasts" and method == "POST":
+            self.broadcasts["new1"] = "created"
+            return {"id": "new1"}
+        if path == "liveBroadcasts":
+            st = self.broadcasts.get(params["id"])
+            return {"items": [{"id": params["id"], "status": {"lifeCycleStatus": st}}]} if st else {"items": []}
+        return {}
+
+    def writes(self):
+        return [c[1] for c in self.calls if c[0] == "POST"]
+
+
+def stream(key="k", active=True):
+    return {"id": "s1", "cdn": {"ingestionInfo": {"streamName": key}},
+            "status": {"streamStatus": "active" if active else "inactive"}}
+
+
+class EnsureLive(unittest.TestCase):
+    def test_first_check_creates_and_binds_a_fresh_broadcast(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        self.assertEqual(m.ensure_live(), (True, None))
+        self.assertEqual(api.writes(), ["liveBroadcasts", "liveBroadcasts/bind"])
+        body = api.calls[1][3]
+        self.assertTrue(body["contentDetails"]["enableAutoStart"])
+        self.assertTrue(body["contentDetails"]["enableAutoStop"])
+        self.assertEqual(body["status"]["privacyStatus"], "unlisted")
+        self.assertEqual(api.calls[2][2], {"id": "new1", "streamId": "s1", "part": "id,contentDetails"})
+
+    def test_returns_video_id_once_live(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "live"
+        self.assertEqual(m.ensure_live(), (True, "new1"))
+        self.assertEqual(len(api.writes()), 2)  # no extra writes
+
+    def test_nudges_live_when_data_arrives_but_it_never_starts(self):
+        api = FakeApi([stream(active=True)])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "ready"
+        m.bound_at -= youtube_live.START_NUDGE_SEC + 1
+        self.assertEqual(m.ensure_live(), (True, None))
+        self.assertEqual(api.writes()[-1], "liveBroadcasts/transition")
+        self.assertEqual(api.calls[-1][2]["broadcastStatus"], "live")
+        m.ensure_live()  # within the nudge interval: no second transition
+        self.assertEqual(api.writes().count("liveBroadcasts/transition"), 1)
+
+    def test_no_nudge_without_data(self):
+        api = FakeApi([stream(active=False)])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "ready"
+        m.bound_at -= 1000
+        m.ensure_live()
+        self.assertNotIn("liveBroadcasts/transition", api.writes())
+
+    def test_recreates_after_broadcast_completes(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "complete"
+        m.ensure_live()
+        self.assertEqual(api.writes().count("liveBroadcasts"), 2)
+
+    def test_reset_starts_over_for_the_next_print(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        m.reset()
+        self.assertIsNone(m.broadcast_id)
+        m.ensure_live()
+        self.assertEqual(api.writes().count("liveBroadcasts"), 2)
+
+    def test_unknown_stream_key_reports_failure_and_writes_nothing(self):
+        api = FakeApi([stream(key="other")])
+        m = youtube_live.BroadcastManager(api, "k")
+        self.assertEqual(m.ensure_live(), (False, None))
+        self.assertEqual(api.writes(), [])
+
+    def test_read_only_token_disables_management(self):
+        body = json.dumps({"error": {"message": "Request had insufficient authentication scopes.",
+                                     "errors": [{"reason": "insufficientPermissions"}]}}).encode()
+        err = urllib.error.HTTPError("u", 403, "forbidden", {}, io.BytesIO(body))
+        api = FakeApi([stream()])
+        api.errors["liveBroadcasts"] = err
+        m = youtube_live.BroadcastManager(api, "k")
+        self.assertEqual(m.ensure_live(), (False, None))
+        self.assertTrue(m.disabled)
+        self.assertEqual(m.ensure_live(), (False, None))
+
+    def test_write_budget_caps_quota_use(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        for _ in range(50):
+            api.broadcasts.pop("new1", None)  # broadcast keeps vanishing
+            m.broadcast_id = None
+            m.ensure_live()
+        self.assertLessEqual(len(api.writes()), youtube_live.MAX_WRITES_PER_PRINT)
+
+
 if __name__ == "__main__":
     unittest.main()

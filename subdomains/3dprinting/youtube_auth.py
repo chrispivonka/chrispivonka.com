@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-One-time YouTube consent: gets a read-only refresh token so publish-to-s3.py
-can look up the live video ID (see youtube_live.py). Run it on the machine
+One-time YouTube consent: gets a refresh token so publish-to-s3.py can create,
+start and look up the printer's live broadcast for each print (see
+youtube_live.py). Run it on the machine
 with the browser, from this directory — stdlib only, no Docker needed:
 
   python3 youtube_auth.py
@@ -16,7 +17,8 @@ kittycam stack's stream-lookup Lambda reads it), reusing the same OAuth client:
   python3 youtube_auth.py --aws-secret kittycam/youtube --channel-id UC...
 
 That needs the AWS CLI signed in to your account. Pick the kitty cam channel on
-Google's account chooser; .env is left untouched.
+Google's account chooser; .env is left untouched. The kitty cam only needs
+read-only access, so that mode asks for the read-only scope.
 """
 
 import argparse
@@ -34,7 +36,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from youtube_live import API_BASE, SCOPE, TOKEN_URL, _http_json
+from youtube_live import API_BASE, MANAGE_SCOPE, SCOPE, TOKEN_URL, _http_json
 
 ENV_PATH = Path(__file__).with_name(".env")
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -118,10 +120,11 @@ def main():
 
     url = AUTH_URL + "?" + urllib.parse.urlencode({
         "client_id": client_id, "redirect_uri": redirect, "response_type": "code",
-        "scope": SCOPE, "access_type": "offline", "prompt": "consent",
+        "scope": SCOPE if args.aws_secret else MANAGE_SCOPE, "access_type": "offline", "prompt": "consent",
         "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
     })
-    print("Opening your browser to approve read-only access to your YouTube live streams.")
+    print("Opening your browser to approve access to your YouTube live streams"
+          + (" (read-only)." if args.aws_secret else " (so the publisher can start a broadcast for each print)."))
     print("If it doesn't open, paste this link into a browser on this machine:\n")
     print(url + "\n")
     webbrowser.open(url)

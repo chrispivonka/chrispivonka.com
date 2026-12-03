@@ -633,13 +633,18 @@ journalctl --user -u bambu-camera-controller -f
 
 ---
 
-### 8e. Look up the live video ID automatically (keeps the stream unlisted)
+### 8e. Start a broadcast for each print automatically (keeps the stream unlisted)
 
-YouTube can give each new broadcast a new video ID, so a fixed
-`YOUTUBE_VIDEO_ID` goes stale whenever the stream ends. With YouTube API
-access the publisher looks up the active broadcast every 30s while printing
-and falls back to `YOUTUBE_VIDEO_ID` if the lookup fails. While nothing is
-live yet the page shows the 3D model instead of an embed.
+Studio's built-in "go live now" broadcast can get stuck on "Preparing stream"
+(data arriving, health Excellent, never live) after it auto-stops overnight,
+and only clicking around in Studio unsticks it. So with YouTube API access the
+publisher runs the broadcast itself: when a print starts it finds the stream
+for `YOUTUBE_STREAM_KEY`, creates a fresh unlisted broadcast with auto-start
+and auto-stop, binds the stream to it, and if data is arriving but it hasn't
+started within a minute, tells YouTube to go live. Auto-stop ends it when the
+relay stops after the print, and the next print gets a new one. The page
+embeds whichever broadcast is live; while nothing is live yet it shows the 3D
+model. Without API access it falls back to `YOUTUBE_VIDEO_ID`.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a
    project (e.g. `3d-printer-stream`) and make sure it's selected.
@@ -663,24 +668,25 @@ live yet the page shows the 3D model instead of an embed.
    python3 youtube_auth.py
    ```
 
-   Approve read-only access as the account that owns the channel. It writes
+   Approve access as the account that owns the channel. It writes
    `YOUTUBE_OAUTH_REFRESH_TOKEN` into `.env` (never printed) and prints the
    channel name so a wrong account is obvious.
-6. `docker compose up -d --build bambu-publisher`. The log shows
-   `Live stream: found a live broadcast` once the relay is up during a print.
+6. `docker compose up -d --build bambu-publisher`. During a print the log
+   shows `YouTube: created broadcast ...` and then
+   `Live stream: found a live broadcast`.
 
-The token only has the `youtube.readonly` scope, which Google's docs list as
-sufficient for `liveBroadcasts.list`. Set `YOUTUBE_CHANNEL_ID` to get a warning
-if you approve the wrong channel. If the token is ever revoked, lookups fail quietly
-and the fallback ID is used; rerun `youtube_auth.py` to fix it.
+The token has the `youtube` scope, which creating and starting broadcasts
+needs. A token from before this change is read-only: the publisher then logs
+"the saved token can't create broadcasts" and only looks up the live video,
+so rerun `youtube_auth.py` once. Set `YOUTUBE_CHANNEL_ID` to get a warning if
+you approve the wrong channel. If the token is ever revoked, the fallback ID
+is used; rerun `youtube_auth.py` to fix it.
 
 ---
 
-The relay re-encodes the camera video (about half a CPU core at 1080p30)
-with a keyframe every 2 seconds. Passing the printer's video straight through
-left YouTube stuck on "Preparing stream" with "Excellent" health, because the
-camera's keyframes and timestamps aren't what YouTube expects. To try
-passthrough anyway, set `RELAY_VIDEO=copy` in `.env`, then
+The relay passes the printer's video straight through. If YouTube ever
+rejects it, set `RELAY_VIDEO=encode` in `.env` to re-encode with a keyframe
+every 2 seconds (about half a CPU core at 1080p30), then
 `docker compose up -d --build camera-relay`.
 
 ---

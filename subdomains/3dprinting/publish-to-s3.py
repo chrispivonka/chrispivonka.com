@@ -68,7 +68,7 @@ from datetime import datetime, timezone
 from ftplib import FTP, FTP_TLS
 from pathlib import Path
 
-from youtube_live import YouTubeLive, embed_url
+from youtube_live import BroadcastManager, YouTubeLive, embed_url
 
 try:
     import boto3
@@ -705,7 +705,8 @@ class BambuCloudTasks:
 
 class BambuMQTTPublisher:
     def __init__(self, mode, host, serial, bucket, region, access_code=None, printer_ip=None,
-                 cloud_username=None, cloud_password=None, youtube_video_id=None, youtube=None):
+                 cloud_username=None, cloud_password=None, youtube_video_id=None, youtube=None,
+                 youtube_stream_key=None):
         if boto3 is None or mqtt is None:
             raise SystemExit("Missing dependencies. Run: pip install -r requirements.txt")
 
@@ -721,6 +722,9 @@ class BambuMQTTPublisher:
         # each new broadcast a new ID (see youtube_live.py).
         self._fallback_stream_url = embed_url(youtube_video_id) if youtube_video_id else None
         self.youtube = youtube
+        # With the printer's stream key, the publisher creates and starts its own
+        # broadcast for each print instead of relying on Studio's default one.
+        self.broadcasts = BroadcastManager(youtube, youtube_stream_key) if youtube and youtube_stream_key else None
         self._last_youtube_lookup = 0
         self.state = PrinterState(stream_url=None if youtube else self._fallback_stream_url)
         self._last_model_fetch_job = None
@@ -870,12 +874,17 @@ class BambuMQTTPublisher:
             return
         if self.state.raw.get("gcode_state") not in ("RUNNING", "PREPARE", "PAUSE"):
             self._last_youtube_lookup = 0  # look up right away when the next print starts
+            if self.broadcasts and self.broadcasts.broadcast_id:
+                self.broadcasts.reset()  # next print gets a fresh broadcast (auto-stop ends this one)
             return
         now = time.time()
         if now - self._last_youtube_lookup < YOUTUBE_LOOKUP_INTERVAL_SEC:
             return
         self._last_youtube_lookup = now
-        ok, video_id = self.youtube.active_video_id()
+        if self.broadcasts and not self.broadcasts.disabled:
+            ok, video_id = self.broadcasts.ensure_live()
+        else:
+            ok, video_id = self.youtube.active_video_id()
         if not ok:
             new_url = self._fallback_stream_url  # lookup failed: use the fixed ID if there is one
         else:
@@ -975,6 +984,7 @@ def main():
                 "YOUTUBE_OAUTH_CLIENT_ID", "YOUTUBE_OAUTH_CLIENT_SECRET", "YOUTUBE_OAUTH_REFRESH_TOKEN"))
             else None
         ),
+        youtube_stream_key=os.environ.get("YOUTUBE_STREAM_KEY") or None,
     )
     signal.signal(signal.SIGTERM, publisher.stop)
     signal.signal(signal.SIGINT, publisher.stop)
