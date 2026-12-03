@@ -219,6 +219,11 @@ class BroadcastManager:
         """
         if self.disabled:
             return False, None
+        # Something already live on the channel (e.g. Studio's own "go live now"
+        # broadcast picked up the stream): embed that, don't compete with it.
+        ok, live_id = self.yt.active_video_id()
+        if ok and live_id:
+            return True, live_id
         try:
             stream = self._find_stream()
             if not stream:

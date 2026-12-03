@@ -102,6 +102,10 @@ class FakeApi:
         self.errors = errors or {}
         self.calls = []
         self._access_token = "tok"
+        self.already_live = None
+
+    def active_video_id(self):
+        return True, self.already_live
 
     def _api(self, path, params, json_body=None, method=None):
         self.calls.append((method or "GET", path, params, json_body))
@@ -127,6 +131,13 @@ def stream(key="k", active=True):
 
 
 class EnsureLive(unittest.TestCase):
+    def test_uses_a_broadcast_that_is_already_live_and_creates_nothing(self):
+        api = FakeApi([stream()])
+        api.already_live = "studio1"
+        m = youtube_live.BroadcastManager(api, "k")
+        self.assertEqual(m.ensure_live(), (True, "studio1"))
+        self.assertEqual(api.writes(), [])
+
     def test_first_check_creates_and_binds_a_fresh_broadcast(self):
         api = FakeApi([stream()])
         m = youtube_live.BroadcastManager(api, "k")
