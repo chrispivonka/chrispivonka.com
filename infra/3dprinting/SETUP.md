@@ -676,10 +676,12 @@ and the fallback ID is used; rerun `youtube_auth.py` to fix it.
 
 ---
 
-If ffmpeg exits immediately with a codec/negotiation error, YouTube
-likely rejected the passthrough stream — edit `camera-relay/relay.sh` and
-swap `-c:v copy` for `-c:v libx264 -preset veryfast -tune zerolatency -b:v 2500k`,
-then `docker compose up -d --build camera-relay`.
+The relay re-encodes the camera video (about half a CPU core at 1080p30)
+with a keyframe every 2 seconds. Passing the printer's video straight through
+left YouTube stuck on "Preparing stream" with "Excellent" health, because the
+camera's keyframes and timestamps aren't what YouTube expects. To try
+passthrough anyway, set `RELAY_VIDEO=copy` in `.env`, then
+`docker compose up -d --build camera-relay`.
 
 ---
 
