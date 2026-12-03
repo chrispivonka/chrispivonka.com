@@ -10,6 +10,27 @@ function updateClock() {
   }
 }
 
+// The API is a Lambda Function URL behind CloudFront OAC. For requests with
+// a body, Lambda rejects the signed request unless the viewer sends the
+// body's SHA-256 (hex) in x-amz-content-sha256 — it doesn't accept unsigned
+// payloads, and CloudFront can't compute the hash itself.
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function apiSend(url, method, payload) {
+  const body = JSON.stringify(payload);
+  return fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "x-amz-content-sha256": await sha256Hex(body)
+    },
+    body
+  });
+}
+
 function setStatus(message, kind) {
   const el = document.getElementById("form-status");
   el.textContent = message;
@@ -70,18 +91,14 @@ async function handleSubmit(e) {
   document.getElementById("form-status").className = "";
 
   try {
-    const createRes = await fetch("/api/requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        material: document.getElementById("material").value,
-        color: document.getElementById("color").value,
-        quantity: document.getElementById("quantity").value,
-        priority: document.getElementById("priority").value,
-        notes: document.getElementById("notes").value,
-        filename: file.name,
-        contentType: file.type || "application/octet-stream"
-      })
+    const createRes = await apiSend("/api/requests", "POST", {
+      material: document.getElementById("material").value,
+      color: document.getElementById("color").value,
+      quantity: document.getElementById("quantity").value,
+      priority: document.getElementById("priority").value,
+      notes: document.getElementById("notes").value,
+      filename: file.name,
+      contentType: file.type || "application/octet-stream"
     });
 
     if (!createRes.ok) {

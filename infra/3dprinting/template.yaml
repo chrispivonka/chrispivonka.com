@@ -223,7 +223,7 @@ Resources:
               style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com;
               font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net;
               img-src 'self' data:;
-              connect-src 'self' ${StreamConnectOrigins};
+              connect-src 'self' ${StreamConnectOrigins} https://${ContentBucket}.s3.${AWS::Region}.amazonaws.com;
               frame-src ${StreamFrameOrigins};
               frame-ancestors 'none';
               base-uri 'self';
@@ -522,7 +522,10 @@ Resources:
             Compress: true
             ResponseHeadersPolicyId: !Ref ResponseHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
-            OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # AllViewer (managed)
+            # AllViewerExceptHostHeader, not AllViewer: a Lambda Function URL
+            # origin must receive its own *.lambda-url.* Host, otherwise the
+            # OAC-signed request is rejected before reaching the function.
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # AllViewerExceptHostHeader (managed)
             LambdaFunctionAssociations:
               - EventType: viewer-request
                 LambdaFunctionARN: !Ref AuthFunction.Version
