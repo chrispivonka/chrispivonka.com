@@ -1,5 +1,4 @@
 {
-  "last-release-sha": "4aa2e5e40d7ad9a7738108112e10e0fc7aa81fc4",
   "packages": {
     ".": {
       "release-type": "node",
