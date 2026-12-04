@@ -988,6 +988,9 @@ body::after {
   box-shadow: 0 8px 24px rgba(0,0,0,0.5);
   transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
 }
+/* `display: flex` above would otherwise override the hidden attribute, leaving the
+   bubble on screen while the nav window is open (where clicking it does nothing). */
+.floating-nav-bubble[hidden] { display: none; }
 .floating-nav-bubble:hover {
   transform: scale(1.08);
   background: rgba(88,166,255,0.15);
