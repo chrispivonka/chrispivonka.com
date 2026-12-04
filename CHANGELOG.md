@@ -1,5 +1,42 @@
 # Changelog
 
+## [2.1.0](https://github.com/chrispivonka/chrispivonka.com/compare/v2.0.1...v2.1.0) (2026-12-04)
+
+
+### Features
+
+* **3dprinting:** add cloud connection mode, keeping the printer on Bambu Cloud ([bdf88ea](https://github.com/chrispivonka/chrispivonka.com/commit/bdf88ea885e27e1176d69fd855141d09bbc4aa83))
+* **3dprinting:** add Google OAuth2 auth gate, matching kitty-cam ([f786c1b](https://github.com/chrispivonka/chrispivonka.com/commit/f786c1b09e341fbb7ac341f8d6bf77d9d1ec2c02))
+* **3dprinting:** add print request queue with admin management ([c4a47a9](https://github.com/chrispivonka/chrispivonka.com/commit/c4a47a919a2ae545ddff9750c956622afa610857))
+* **3dprinting:** stand up deployment infra and live Bambu Lab telemetry ([#91](https://github.com/chrispivonka/chrispivonka.com/issues/91)) ([e84d654](https://github.com/chrispivonka/chrispivonka.com/commit/e84d654b129e055dd2de99ea997226c9c9c4fb97))
+* **blog:** Notion-powered blog, published on webhook ([#119](https://github.com/chrispivonka/chrispivonka.com/issues/119)) ([0930517](https://github.com/chrispivonka/chrispivonka.com/commit/093051700473909323adf2b6ae84bec42468125a))
+
+
+### Bug Fixes
+
+* **3dprinting:** add version field to api Lambda package.json ([8989728](https://github.com/chrispivonka/chrispivonka.com/commit/898972830bd8358888ba5b83273746fd0008cc2d))
+* **3dprinting:** bypass Cloudflare block on Bambu cloud login (error 1010) ([3ed9492](https://github.com/chrispivonka/chrispivonka.com/commit/3ed9492c78492fb7cbd10c00483c7dcb1c85151a))
+* **3dprinting:** correct secrets region to us-west-2 ([18b1dae](https://github.com/chrispivonka/chrispivonka.com/commit/18b1dae7f92388a381b6fe023de661178c92021f))
+* **3dprinting:** don't pass empty AlertEmail to sam deploy parameter-overrides ([129b779](https://github.com/chrispivonka/chrispivonka.com/commit/129b7795ec3800a9be7e35f4943c4515ec5ffad2))
+* **3dprinting:** fix broken import map MIME type and missing font-src ([96752f4](https://github.com/chrispivonka/chrispivonka.com/commit/96752f4d596dde6bdc94c6f13ac9e0c5a303b4b3))
+* **3dprinting:** grant deploy role access to SAM's managed bootstrap stack ([0cc1bf3](https://github.com/chrispivonka/chrispivonka.com/commit/0cc1bf3e1638a1a406726bae0e2c7dc7420c3c84))
+* **3dprinting:** grant lambda:TagResource and iam role tag/list actions ([2968dfa](https://github.com/chrispivonka/chrispivonka.com/commit/2968dfa11f76e1edd5bd7fe7be0f9085dac56e6d))
+* **3dprinting:** grant logs:CreateLogDelivery/DeleteLogDelivery for WAF logging ([23ce6f0](https://github.com/chrispivonka/chrispivonka.com/commit/23ce6f0583f45d14b732df9936010e6751e68128))
+* **3dprinting:** grant logs:DescribeLogGroups on Resource "*" ([d6f1442](https://github.com/chrispivonka/chrispivonka.com/commit/d6f1442fbb4b156ef80ff537476dc7b3d5709933))
+* **3dprinting:** grant s3:GetBucketAcl/PutBucketAcl for CloudFront logging ([c332f4b](https://github.com/chrispivonka/chrispivonka.com/commit/c332f4b2be9f0183540c282fc81d88eb0a267355))
+* **3dprinting:** grant s3:PutBucketCORS/GetBucketCORS for the upload feature ([781b862](https://github.com/chrispivonka/chrispivonka.com/commit/781b8629bedabe29321b2f5c48897110271f24d9))
+* **3dprinting:** limit request form material options to PLA/PETG ([60b6057](https://github.com/chrispivonka/chrispivonka.com/commit/60b6057e42422f1e7be98f9cd5d7d7bc308b49ef))
+* **3dprinting:** rename CloudFormation stack to printing3d ([55cd6bb](https://github.com/chrispivonka/chrispivonka.com/commit/55cd6bbbe8b33004e2f37c48e8d54d574c306fe8))
+* **3dprinting:** retry on empty-body Cloudflare responses during cloud login ([828499c](https://github.com/chrispivonka/chrispivonka.com/commit/828499c82556a9cd31bd51eed596528d97303925))
+* **3dprinting:** revert to inline import map with CSP hash ([c827ec4](https://github.com/chrispivonka/chrispivonka.com/commit/c827ec4a2cb51a5ec4f6bf00967f203fe7949171))
+* **3dprinting:** split WAF log resource-policy actions to Resource "*" ([85213c7](https://github.com/chrispivonka/chrispivonka.com/commit/85213c781c44b11d0ee643ce98032c9cfd4e427a))
+* **3dprinting:** stop treating sendemail/code's empty success body as a failure ([57fe338](https://github.com/chrispivonka/chrispivonka.com/commit/57fe338a544fe3f88de83650be59da33c09c5701))
+* **3dprinting:** use GetAtt for WAF log group ARN instead of hand-built strings ([56e996c](https://github.com/chrispivonka/chrispivonka.com/commit/56e996c8d7f477ea0b5d0d83c298c4e7cbd445ea))
+* **blog-webhook:** add version to package.json so sam build succeeds ([#120](https://github.com/chrispivonka/chrispivonka.com/issues/120)) ([73c9005](https://github.com/chrispivonka/chrispivonka.com/commit/73c9005b25b4d9525a70ede19035d8a110f8a777))
+* **kittycam:** escape ?/& in go-live.sh regex for macOS bash 3.2 ([57ca593](https://github.com/chrispivonka/chrispivonka.com/commit/57ca593e206101e4a3a95500741e6bf5cd84a1d9))
+* show real version, commit, uptime and system status ([#146](https://github.com/chrispivonka/chrispivonka.com/issues/146)) ([42665fe](https://github.com/chrispivonka/chrispivonka.com/commit/42665fe7e134a88dda7e7144be0395c7e22ce709))
+* sync titles and dates with resume.json ([0810d05](https://github.com/chrispivonka/chrispivonka.com/commit/0810d0530a42880ee572f25a5703e38a7548153f))
+
 ## [1.1.0](https://github.com/chrispivonka/chrispivonka.com/compare/chrispivonka-com-v1.0.0...chrispivonka-com-v1.1.0) (2026-03-15)
 
 
