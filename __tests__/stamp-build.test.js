@@ -31,6 +31,22 @@ describe("stampHtml", () => {
   });
 });
 
+describe("stampHtml asset cache-busting", () => {
+  const opts = { version: "2.1.0", sha: SHA, deployedAt: "2026-12-04T16:00:00.000Z" };
+  it("versions local scripts and stylesheets with the short sha", () => {
+    const html = '<link rel="stylesheet" href="css/styles.css"><script type="module" src="js/scripts.js"></script>' +
+      '<script src="./printing-loader.js?v=2.1.1"></script>';
+    const out = stampHtml(html, opts);
+    expect(out).toContain('href="css/styles.css?v=906a674"');
+    expect(out).toContain('src="js/scripts.js?v=906a674"');
+    expect(out).toContain('src="./printing-loader.js?v=906a674"');
+  });
+  it("leaves CDN and absolute URLs alone", () => {
+    const html = '<script src="https://cdn.jsdelivr.net/x.js"></script><link href="//fonts.example/a.css">';
+    expect(stampHtml(html, opts)).toBe(html);
+  });
+});
+
 describe("formatUptime", () => {
   it("formats minutes and seconds", () => {
     expect(formatUptime(65_000)).toBe("uptime: 1m 5s");

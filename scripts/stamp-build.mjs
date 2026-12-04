@@ -15,6 +15,9 @@ import { fileURLToPath } from "node:url";
 const REPO_URL = "https://github.com/chrispivonka/chrispivonka.com";
 const FOOTER_RE = /<a\b[^>]*\bid="footer-commit-hash"[^>]*>[^<]*<\/a>/g;
 const TESTS_RE = /\[TESTS: [^\]]*\]/g;
+// Local scripts and stylesheets: src="js/x.js", href="css/x.css", with or
+// without an existing ?v=. Absolute (http/https, //) URLs are left alone.
+const ASSET_RE = /\b(src|href)="(?!https?:|\/\/)([^"?#]+\.(?:js|css))(?:\?v=[^"#]*)?"/g;
 
 export function stampHtml(html, { version, sha, deployedAt, tests }) {
   const short = sha.slice(0, 7);
@@ -22,6 +25,9 @@ export function stampHtml(html, { version, sha, deployedAt, tests }) {
     `<a href="${REPO_URL}/commit/${sha}" target="_blank" rel="noopener noreferrer" ` +
     `id="footer-commit-hash" data-deployed-at="${deployedAt}">v${version} · ${short}</a>`;
   let out = html.replace(FOOTER_RE, anchor);
+  // Cache-bust local JS/CSS so browsers pick up a deploy straight away
+  // instead of running yesterday's scripts against today's HTML.
+  out = out.replace(ASSET_RE, (_m, attr, path) => `${attr}="${path}?v=${short}"`);
   if (tests !== undefined) {
     out = out.replace(TESTS_RE, `[TESTS: ${tests} PASSING]`);
   }
