@@ -118,6 +118,7 @@ export function initializeScripts() {
   initEasterEggs();
   initFloatingNav();
   initDeployUptime();
+  initSystemStatus();
   initLiveStats(); // async — updates UI when GitHub API responds
 }
 
@@ -875,11 +876,7 @@ async function initLiveStats() {
     }
   }
 
-  // 3. GitHub API — real commits + system health check
-  const statusCenter = document.querySelector(".status-center");
-  const statusDot    = document.querySelector(".status-bar .status-dot");
-
-  // Optimistic — assume operational until we know otherwise
+  // 3. GitHub API — real commits for the git.log tab
   try {
     const controller = new AbortController();
     const timeout    = setTimeout(() => controller.abort(), 4000);
@@ -914,26 +911,76 @@ async function initLiveStats() {
       }).join("");
     }
 
-    // ── system status: OPERATIONAL ──
-    if (statusCenter) {
-      statusCenter.textContent = "● ALL SYSTEMS OPERATIONAL";
-    }
-    if (statusDot) {
-      statusDot.style.background = "";
-      statusDot.style.boxShadow  = "";
-    }
-
-  } catch(err) {
-    // GitHub unreachable or rate-limited — mark degraded but don't break the page
-    if (statusCenter && err.name !== "AbortError") {
-      statusCenter.textContent = "● DEGRADED — api.github.com unreachable";
-      statusCenter.style.color = "var(--yellow)";
-    }
-    if (statusDot) {
-      statusDot.style.background = "var(--yellow)";
-      statusDot.style.boxShadow  = "0 0 6px rgba(210,153,34,0.7)";
-    }
+  } catch {
+    // GitHub unreachable or rate-limited — keep the static git.log content
   }
+}
+
+// ─── System Status (real health checks) ────────────────────────────────────
+// Each service exposes an unauthenticated, CORS-enabled health endpoint for
+// this page. The subdomains are separate CloudFront distributions with their
+// own auth, so this page loading says nothing about whether they are up.
+export const STATUS_CHECKS = [
+  { name: "chrispivonka.com", url: "/index.html", method: "HEAD" },
+  { name: "3dprinting", url: "https://3dprinting.chrispivonka.com/api/health", method: "GET" },
+  { name: "kittycam", url: "https://kittycam.chrispivonka.com/health.json", method: "GET" }
+];
+
+export function summarizeStatus(results) {
+  const down = results.filter(r => !r.up).map(r => r.name);
+  if (down.length === 0) {
+    return { level: "ok", text: "● ALL SYSTEMS OPERATIONAL" };
+  }
+  if (down.length === results.length) {
+    return { level: "down", text: "● MAJOR OUTAGE" };
+  }
+  return { level: "degraded", text: `● DEGRADED — ${down.join(", ")} down` };
+}
+
+async function checkService(svc) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(svc.url, { method: svc.method, cache: "no-store", signal: controller.signal });
+    return { name: svc.name, up: res.ok };
+  } catch {
+    return { name: svc.name, up: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const STATUS_STYLES = {
+  ok:       { color: "",            dot: "",              glow: "" },
+  degraded: { color: "var(--yellow)", dot: "var(--yellow)", glow: "0 0 6px rgba(210,153,34,0.7)" },
+  down:     { color: "#f85149",     dot: "#f85149",       glow: "0 0 6px rgba(248,81,73,0.8)" }
+};
+
+function initSystemStatus() {
+  if (typeof document === "undefined" || typeof fetch === "undefined") {
+    return;
+  }
+  const statusCenter = document.querySelector(".status-center");
+  if (!statusCenter) {
+    return;
+  }
+  const statusDot = document.querySelector(".status-bar .status-dot");
+
+  const run = async () => {
+    const results = await Promise.all(STATUS_CHECKS.map(checkService));
+    const { level, text } = summarizeStatus(results);
+    const style = STATUS_STYLES[level];
+    statusCenter.textContent = text;
+    statusCenter.style.color = style.color;
+    statusCenter.title = results.map(r => `${r.name}: ${r.up ? "up" : "down"}`).join("\n");
+    if (statusDot) {
+      statusDot.style.background = style.dot;
+      statusDot.style.boxShadow  = style.glow;
+    }
+  };
+  statusCenter.textContent = "● CHECKING SYSTEMS…";
+  run();
+  setInterval(run, 60000);
 }
 
 // ═══════════════════════════════════════
@@ -1081,11 +1128,12 @@ function initEasterEggs() {
       }, 2000);
       if (dotClicks >= 5) {
         dotClicks = 0;
+        const prevBg = dot.style.background, prevGlow = dot.style.boxShadow;
         dot.style.background = "#f85149";
         dot.style.boxShadow = "0 0 12px rgba(248,81,73,0.9)";
         showToast("🚨 CRITICAL: Engineer dangerously low on coffee. Dispatching supply drone.", 5000);
         setTimeout(() => {
-          dot.style.background = ""; dot.style.boxShadow = ""; 
+          dot.style.background = prevBg; dot.style.boxShadow = prevGlow;
         }, 3000);
       }
     });
@@ -1095,14 +1143,15 @@ function initEasterEggs() {
   const statusCenter = document.querySelector(".status-center");
   if (statusCenter) {
     let hoverTimer;
-    const original = statusCenter.textContent;
     statusCenter.addEventListener("mouseenter", () => {
       hoverTimer = setTimeout(() => {
+        const original = statusCenter.textContent;
+        const originalColor = statusCenter.style.color;
         statusCenter.textContent = "● COFFEE CRITICALLY LOW";
         statusCenter.style.color = "#d29922";
         setTimeout(() => {
           statusCenter.textContent = original;
-          statusCenter.style.color = "";
+          statusCenter.style.color = originalColor;
         }, 2500);
       }, 3000);
     });

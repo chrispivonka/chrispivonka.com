@@ -143,6 +143,12 @@ async function getDownloadUrl(id) {
 export async function handler(event) {
   const method = event.requestContext?.http?.method;
   const path = event.rawPath || "";
+  // Public health check for the status bar on chrispivonka.com. CloudFront
+  // serves /api/health without the auth gate; it reveals nothing but "up".
+  if (method === "GET" && path === "/api/health") {
+    return json(200, { ok: true });
+  }
+
   const email = (event.headers?.["x-authenticated-email"] || "").toLowerCase();
 
   if (!email) return json(401, { error: "unauthenticated" });

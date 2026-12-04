@@ -107,6 +107,7 @@ jobs:
             --include "kitty-cam.html" \
             --include "stream-config.js" \
             --include "stream-loader.js" \
+            --include "health.json" \
             --include "robots.txt" \
             --delete
 
