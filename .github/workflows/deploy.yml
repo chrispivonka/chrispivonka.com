@@ -32,6 +32,25 @@ jobs:
         run: |
           sed -i "s/YOUR_VIDEO_ID/$YOUTUBE_VIDEO_ID/g" subdomains/kittycam/stream-config.js
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Count passing tests
+        id: tests
+        run: |
+          npm ci --no-audit --no-fund
+          NODE_OPTIONS="--experimental-vm-modules" npx jest --silent --json --outputFile=jest-results.json || true
+          echo "passed=$(node -p "require('./jest-results.json').numPassedTests")" >> "$GITHUB_OUTPUT"
+
+      # Footer shows the version + commit actually being deployed, and the
+      # header uptime counts from this deploy (scripts/stamp-build.mjs).
+      - name: Stamp build info
+        run: |
+          node scripts/stamp-build.mjs --sha "$GITHUB_SHA" --tests "${{ steps.tests.outputs.passed }}" \
+            index.html subdomains/3dprinting/printing.html subdomains/kittycam/kitty-cam.html
+
       - name: Configure AWS Credentials
         if: env.HAS_AWS_CREDENTIALS == 'true'
         uses: aws-actions/configure-aws-credentials@v6
@@ -113,6 +132,9 @@ jobs:
             --exclude='.env*' \
             --exclude='_site/' \
             . _site/
+
+      - name: Stamp build info
+        run: node scripts/stamp-build.mjs --sha "$GITHUB_SHA" _site/index.html
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

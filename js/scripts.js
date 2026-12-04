@@ -117,7 +117,8 @@ export function initializeScripts() {
   initWebAudioSFX();
   initEasterEggs();
   initFloatingNav();
-  initContainerUptime();
+  initDeployUptime();
+  initSystemStatus();
   initLiveStats(); // async — updates UI when GitHub API responds
 }
 
@@ -251,21 +252,11 @@ function initLiveClock() {
     return;
   }
   const clock = document.getElementById("live-clock");
-  const uptime = document.getElementById("uptime-counter");
-  const startDate = new Date("2022-01-01T00:00:00Z");
-  
+
   function update() {
     const now = new Date();
     if (clock) {
       clock.textContent = now.toLocaleTimeString("en-US", { timeZone: "America/Denver", hour12: false }) + " MST";
-    }
-    
-    if (uptime) {
-      const diff = now - startDate;
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((diff / 1000 / 60) % 60);
-      uptime.textContent = `uptime: ${days}d ${hours}h ${minutes}m`;
     }
   }
   update();
@@ -885,11 +876,7 @@ async function initLiveStats() {
     }
   }
 
-  // 3. GitHub API — real commits + system health check
-  const statusCenter = document.querySelector(".status-center");
-  const statusDot    = document.querySelector(".status-bar .status-dot");
-
-  // Optimistic — assume operational until we know otherwise
+  // 3. GitHub API — real commits for the git.log tab
   try {
     const controller = new AbortController();
     const timeout    = setTimeout(() => controller.abort(), 4000);
@@ -924,57 +911,76 @@ async function initLiveStats() {
       }).join("");
     }
 
-    // ── fetch latest release tag for semver ──
-    let semverTag = "v2.0.0";
-    try {
-      const tagRes = await fetch(
-        "https://api.github.com/repos/chrispivonka/chrispivonka.com/releases/latest",
-        { signal: controller.signal, headers: { Accept: "application/vnd.github.v3+json" } }
-      );
-      if (tagRes.ok) {
-        const releaseData = await tagRes.json();
-        if (releaseData && releaseData.tag_name) {
-          semverTag = releaseData.tag_name;
-        }
-      }
-    } catch {
-      /* fallback semver tag */
-    }
-
-    // ── update footer: semver version + short commit sha ──
-    const footerHash = document.getElementById("footer-commit-hash");
-    if (footerHash && commits[0]) {
-      const short = commits[0].sha.slice(0, 7);
-      footerHash.textContent = `${semverTag} \u00b7 ${short}`;
-      if (commits[0].html_url) {
-        footerHash.href = commits[0].html_url;
-      }
-    }
-
-    // ── system status: OPERATIONAL ──
-    if (statusCenter) {
-      statusCenter.textContent = "● ALL SYSTEMS OPERATIONAL";
-    }
-    if (statusDot) {
-      statusDot.style.background = "";
-      statusDot.style.boxShadow  = "";
-    }
-
-  } catch(err) {
-    // GitHub unreachable or rate-limited — mark degraded but don't break the page
-    if (statusCenter && err.name !== "AbortError") {
-      statusCenter.textContent = "● DEGRADED — api.github.com unreachable";
-      statusCenter.style.color = "var(--yellow)";
-    }
-    if (statusDot) {
-      statusDot.style.background = "var(--yellow)";
-      statusDot.style.boxShadow  = "0 0 6px rgba(210,153,34,0.7)";
-    }
-    const footerHash = document.getElementById("footer-commit-hash");
-    if (footerHash) {
-      footerHash.textContent = "v2.0.0 \u00b7 main";
-    }
+  } catch {
+    // GitHub unreachable or rate-limited — keep the static git.log content
   }
+}
+
+// ─── System Status (real health checks) ────────────────────────────────────
+// Each service exposes an unauthenticated, CORS-enabled health endpoint for
+// this page. The subdomains are separate CloudFront distributions with their
+// own auth, so this page loading says nothing about whether they are up.
+export const STATUS_CHECKS = [
+  { name: "chrispivonka.com", url: "/index.html", method: "HEAD" },
+  { name: "3dprinting", url: "https://3dprinting.chrispivonka.com/api/health", method: "GET" },
+  { name: "kittycam", url: "https://kittycam.chrispivonka.com/health.json", method: "GET" }
+];
+
+export function summarizeStatus(results) {
+  const down = results.filter(r => !r.up).map(r => r.name);
+  if (down.length === 0) {
+    return { level: "ok", text: "● ALL SYSTEMS OPERATIONAL" };
+  }
+  if (down.length === results.length) {
+    return { level: "down", text: "● MAJOR OUTAGE" };
+  }
+  return { level: "degraded", text: `● DEGRADED — ${down.join(", ")} down` };
+}
+
+async function checkService(svc) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(svc.url, { method: svc.method, cache: "no-store", signal: controller.signal });
+    return { name: svc.name, up: res.ok };
+  } catch {
+    return { name: svc.name, up: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const STATUS_STYLES = {
+  ok:       { color: "",            dot: "",              glow: "" },
+  degraded: { color: "var(--yellow)", dot: "var(--yellow)", glow: "0 0 6px rgba(210,153,34,0.7)" },
+  down:     { color: "#f85149",     dot: "#f85149",       glow: "0 0 6px rgba(248,81,73,0.8)" }
+};
+
+function initSystemStatus() {
+  if (typeof document === "undefined" || typeof fetch === "undefined") {
+    return;
+  }
+  const statusCenter = document.querySelector(".status-center");
+  if (!statusCenter) {
+    return;
+  }
+  const statusDot = document.querySelector(".status-bar .status-dot");
+
+  const run = async () => {
+    const results = await Promise.all(STATUS_CHECKS.map(checkService));
+    const { level, text } = summarizeStatus(results);
+    const style = STATUS_STYLES[level];
+    statusCenter.textContent = text;
+    statusCenter.style.color = style.color;
+    statusCenter.title = results.map(r => `${r.name}: ${r.up ? "up" : "down"}`).join("\n");
+    if (statusDot) {
+      statusDot.style.background = style.dot;
+      statusDot.style.boxShadow  = style.glow;
+    }
+  };
+  statusCenter.textContent = "● CHECKING SYSTEMS…";
+  run();
+  setInterval(run, 60000);
 }
 
 // ═══════════════════════════════════════
@@ -1122,11 +1128,12 @@ function initEasterEggs() {
       }, 2000);
       if (dotClicks >= 5) {
         dotClicks = 0;
+        const prevBg = dot.style.background, prevGlow = dot.style.boxShadow;
         dot.style.background = "#f85149";
         dot.style.boxShadow = "0 0 12px rgba(248,81,73,0.9)";
         showToast("🚨 CRITICAL: Engineer dangerously low on coffee. Dispatching supply drone.", 5000);
         setTimeout(() => {
-          dot.style.background = ""; dot.style.boxShadow = ""; 
+          dot.style.background = prevBg; dot.style.boxShadow = prevGlow;
         }, 3000);
       }
     });
@@ -1136,14 +1143,15 @@ function initEasterEggs() {
   const statusCenter = document.querySelector(".status-center");
   if (statusCenter) {
     let hoverTimer;
-    const original = statusCenter.textContent;
     statusCenter.addEventListener("mouseenter", () => {
       hoverTimer = setTimeout(() => {
+        const original = statusCenter.textContent;
+        const originalColor = statusCenter.style.color;
         statusCenter.textContent = "● COFFEE CRITICALLY LOW";
         statusCenter.style.color = "#d29922";
         setTimeout(() => {
           statusCenter.textContent = original;
-          statusCenter.style.color = "";
+          statusCenter.style.color = originalColor;
         }, 2500);
       }, 3000);
     });
@@ -1399,45 +1407,47 @@ function initFloatingNav() {
   }
 }
 
-// ─── Real Container Uptime Counter ───
-function initContainerUptime() {
+// ─── Deploy Uptime Counter ───
+// Counts from the moment the live build was deployed. The deploy workflow
+// stamps that time onto the footer link (scripts/stamp-build.mjs); a local,
+// unstamped build has no deploy time, so it says so instead of inventing one.
+export function formatUptime(diffMs) {
+  const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+  const days    = Math.floor(totalSec / 86400);
+  const hours   = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+
+  let str = "uptime: ";
+  if (days > 0) {
+    str += `${days}d `;
+  }
+  if (hours > 0 || days > 0) {
+    str += `${hours}h `;
+  }
+  return str + `${minutes}m ${seconds}s`;
+}
+
+function initDeployUptime() {
   if (typeof document === "undefined") {
     return;
   }
-  const uptimeEl = document.getElementById("uptime-counter") || document.querySelector(".status-uptime");
+  const uptimeEl = document.getElementById("uptime-counter");
   if (!uptimeEl) {
     return;
   }
-
-  let bootTimeStr = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("container_boot_time") : null;
-  if (!bootTimeStr) {
-    bootTimeStr = (Date.now() - 240000).toString(); // Container booted 4 mins ago
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("container_boot_time", bootTimeStr);
-    }
+  const footerHash = document.getElementById("footer-commit-hash");
+  const stamped = footerHash && footerHash.dataset ? footerHash.dataset.deployedAt : "";
+  const deployedAt = stamped ? Date.parse(stamped) : NaN;
+  if (Number.isNaN(deployedAt)) {
+    uptimeEl.textContent = "uptime: local build";
+    return;
   }
-  const bootTime = parseInt(bootTimeStr, 10);
+  uptimeEl.title = `Time since last deploy (${new Date(deployedAt).toISOString()})`;
 
-  function update() {
-    const diffMs = Math.max(0, Date.now() - bootTime);
-    const totalSec = Math.floor(diffMs / 1000);
-    const days    = Math.floor(totalSec / 86400);
-    const hours   = Math.floor((totalSec % 86400) / 3600);
-    const minutes = Math.floor((totalSec % 3600) / 60);
-    const seconds = totalSec % 60;
-
-    let str = "uptime: ";
-    if (days > 0) {
-      str += `${days}d `;
-    }
-    if (hours > 0 || days > 0) {
-      str += `${hours}h `;
-    }
-    str += `${minutes}m ${seconds}s`;
-
-    uptimeEl.textContent = str;
-  }
-
+  const update = () => {
+    uptimeEl.textContent = formatUptime(Date.now() - deployedAt);
+  };
   update();
   setInterval(update, 1000);
 }

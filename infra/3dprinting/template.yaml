@@ -195,6 +195,31 @@ Resources:
   # ──────────────────────────────────────────────
   # CloudFront: Response Headers Policy
   # ──────────────────────────────────────────────
+  # Public, CORS-enabled health check read by the status bar on
+  # chrispivonka.com. No auth gate on this one path, and it returns only "ok".
+  HealthHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: 3dprinting-health-cors
+        CorsConfig:
+          AccessControlAllowCredentials: false
+          AccessControlAllowHeaders:
+            Items: ["*"]
+          AccessControlAllowMethods:
+            Items: [GET, HEAD]
+          AccessControlAllowOrigins:
+            Items: ["https://chrispivonka.com"]
+          OriginOverride: true
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 63072000
+            IncludeSubdomains: true
+            Preload: true
+            Override: true
+          ContentTypeOptions:
+            Override: true
+
   ResponseHeadersPolicy:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
@@ -523,6 +548,16 @@ Resources:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
         CacheBehaviors:
+          # Health check for chrispivonka.com's status bar: same Lambda,
+          # but no auth gate. Must come before api/* to win the match.
+          - PathPattern: api/health
+            TargetOriginId: ApiOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            Compress: true
+            ResponseHeadersPolicyId: !Ref HealthHeadersPolicy
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # AllViewerExceptHostHeader (managed)
           # Print request API — never cache, forward everything (headers,
           # cookies, body) since it's a real backend, not static content.
           - PathPattern: "api/*"
