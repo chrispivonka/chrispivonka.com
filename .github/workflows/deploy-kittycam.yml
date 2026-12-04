@@ -96,6 +96,9 @@ jobs:
           echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
           echo "distribution_id=$DIST_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Stamp build info
+        run: node scripts/stamp-build.mjs --sha "$GITHUB_SHA" subdomains/kittycam/kitty-cam.html
+
       - name: Sync static content to S3
         run: |
           # Sync kitty-cam specific files

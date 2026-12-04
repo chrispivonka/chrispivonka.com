@@ -117,7 +117,7 @@ export function initializeScripts() {
   initWebAudioSFX();
   initEasterEggs();
   initFloatingNav();
-  initContainerUptime();
+  initDeployUptime();
   initLiveStats(); // async — updates UI when GitHub API responds
 }
 
@@ -251,21 +251,11 @@ function initLiveClock() {
     return;
   }
   const clock = document.getElementById("live-clock");
-  const uptime = document.getElementById("uptime-counter");
-  const startDate = new Date("2022-01-01T00:00:00Z");
-  
+
   function update() {
     const now = new Date();
     if (clock) {
       clock.textContent = now.toLocaleTimeString("en-US", { timeZone: "America/Denver", hour12: false }) + " MST";
-    }
-    
-    if (uptime) {
-      const diff = now - startDate;
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((diff / 1000 / 60) % 60);
-      uptime.textContent = `uptime: ${days}d ${hours}h ${minutes}m`;
     }
   }
   update();
@@ -924,33 +914,6 @@ async function initLiveStats() {
       }).join("");
     }
 
-    // ── fetch latest release tag for semver ──
-    let semverTag = "v2.0.0";
-    try {
-      const tagRes = await fetch(
-        "https://api.github.com/repos/chrispivonka/chrispivonka.com/releases/latest",
-        { signal: controller.signal, headers: { Accept: "application/vnd.github.v3+json" } }
-      );
-      if (tagRes.ok) {
-        const releaseData = await tagRes.json();
-        if (releaseData && releaseData.tag_name) {
-          semverTag = releaseData.tag_name;
-        }
-      }
-    } catch {
-      /* fallback semver tag */
-    }
-
-    // ── update footer: semver version + short commit sha ──
-    const footerHash = document.getElementById("footer-commit-hash");
-    if (footerHash && commits[0]) {
-      const short = commits[0].sha.slice(0, 7);
-      footerHash.textContent = `${semverTag} \u00b7 ${short}`;
-      if (commits[0].html_url) {
-        footerHash.href = commits[0].html_url;
-      }
-    }
-
     // ── system status: OPERATIONAL ──
     if (statusCenter) {
       statusCenter.textContent = "● ALL SYSTEMS OPERATIONAL";
@@ -969,10 +932,6 @@ async function initLiveStats() {
     if (statusDot) {
       statusDot.style.background = "var(--yellow)";
       statusDot.style.boxShadow  = "0 0 6px rgba(210,153,34,0.7)";
-    }
-    const footerHash = document.getElementById("footer-commit-hash");
-    if (footerHash) {
-      footerHash.textContent = "v2.0.0 \u00b7 main";
     }
   }
 }
@@ -1399,45 +1358,47 @@ function initFloatingNav() {
   }
 }
 
-// ─── Real Container Uptime Counter ───
-function initContainerUptime() {
+// ─── Deploy Uptime Counter ───
+// Counts from the moment the live build was deployed. The deploy workflow
+// stamps that time onto the footer link (scripts/stamp-build.mjs); a local,
+// unstamped build has no deploy time, so it says so instead of inventing one.
+export function formatUptime(diffMs) {
+  const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+  const days    = Math.floor(totalSec / 86400);
+  const hours   = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+
+  let str = "uptime: ";
+  if (days > 0) {
+    str += `${days}d `;
+  }
+  if (hours > 0 || days > 0) {
+    str += `${hours}h `;
+  }
+  return str + `${minutes}m ${seconds}s`;
+}
+
+function initDeployUptime() {
   if (typeof document === "undefined") {
     return;
   }
-  const uptimeEl = document.getElementById("uptime-counter") || document.querySelector(".status-uptime");
+  const uptimeEl = document.getElementById("uptime-counter");
   if (!uptimeEl) {
     return;
   }
-
-  let bootTimeStr = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("container_boot_time") : null;
-  if (!bootTimeStr) {
-    bootTimeStr = (Date.now() - 240000).toString(); // Container booted 4 mins ago
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("container_boot_time", bootTimeStr);
-    }
+  const footerHash = document.getElementById("footer-commit-hash");
+  const stamped = footerHash && footerHash.dataset ? footerHash.dataset.deployedAt : "";
+  const deployedAt = stamped ? Date.parse(stamped) : NaN;
+  if (Number.isNaN(deployedAt)) {
+    uptimeEl.textContent = "uptime: local build";
+    return;
   }
-  const bootTime = parseInt(bootTimeStr, 10);
+  uptimeEl.title = `Time since last deploy (${new Date(deployedAt).toISOString()})`;
 
-  function update() {
-    const diffMs = Math.max(0, Date.now() - bootTime);
-    const totalSec = Math.floor(diffMs / 1000);
-    const days    = Math.floor(totalSec / 86400);
-    const hours   = Math.floor((totalSec % 86400) / 3600);
-    const minutes = Math.floor((totalSec % 3600) / 60);
-    const seconds = totalSec % 60;
-
-    let str = "uptime: ";
-    if (days > 0) {
-      str += `${days}d `;
-    }
-    if (hours > 0 || days > 0) {
-      str += `${hours}h `;
-    }
-    str += `${minutes}m ${seconds}s`;
-
-    uptimeEl.textContent = str;
-  }
-
+  const update = () => {
+    uptimeEl.textContent = formatUptime(Date.now() - deployedAt);
+  };
   update();
   setInterval(update, 1000);
 }
