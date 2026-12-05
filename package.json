@@ -10,7 +10,8 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:watch": "jest --watch",
     "serve": "python3 -m http.server 8000",
-    "audit": "npm audit --audit-level=high"
+    "audit": "npm audit --audit-level=high",
+    "lint": "eslint js/ --max-warnings 0"
   },
   "keywords": [
     "portfolio",
