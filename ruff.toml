@@ -1,0 +1,5 @@
+# Ruff settings for the repository's Python: the 3D printer's telemetry publisher and the
+# kittycam stream lookup. They're long-running scripts that deliberately catch broad exceptions
+# (logging them, or skipping the failed item) so one bad response doesn't stop them.
+[lint]
+extend-ignore = ["BLE001", "S110", "S112"]

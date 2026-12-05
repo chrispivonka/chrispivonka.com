@@ -20,9 +20,10 @@ envval() { grep -E "^$1=" "$DIR/.env" | head -1 | cut -d= -f2-; }
 POLL_SEC="${POLL_SEC:-15}"
 IDLE_GRACE_SEC="${IDLE_GRACE_SEC:-$(envval IDLE_GRACE_SEC)}"
 : "${IDLE_GRACE_SEC:=60}"
-export AWS_ACCESS_KEY_ID="$(envval AWS_ACCESS_KEY_ID)"
-export AWS_SECRET_ACCESS_KEY="$(envval AWS_SECRET_ACCESS_KEY)"
-export AWS_DEFAULT_REGION="$(envval AWS_REGION)"; : "${AWS_DEFAULT_REGION:=us-east-1}"
+AWS_ACCESS_KEY_ID="$(envval AWS_ACCESS_KEY_ID)"
+AWS_SECRET_ACCESS_KEY="$(envval AWS_SECRET_ACCESS_KEY)"
+AWS_DEFAULT_REGION="$(envval AWS_REGION)"; : "${AWS_DEFAULT_REGION:=us-east-1}"
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION
 unset AWS_PROFILE
 
 log() { echo "$(date '+%F %T') $*"; }

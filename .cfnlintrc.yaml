@@ -1,0 +1,6 @@
+# cfn-lint settings (the shared CI lints every CloudFormation template with them).
+ignore_checks:
+  - W3005 # redundant DependsOn next to a GetAtt: harmless and explicit
+  # nodejs20.x is deprecated; creating functions with it stops on 2027-07-29 and updating them on
+  # 2027-08-31. Move the 3dprinting and kittycam functions to a newer runtime before then.
+  - W2531
