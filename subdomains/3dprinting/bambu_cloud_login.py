@@ -46,10 +46,12 @@ except ImportError:
 
 API_BASE = "https://api.bambulab.com"
 SIGNIN_BASE = "https://bambulab.com"
-DEFAULT_TOKEN_PATH = Path(os.environ.get(
-    "BAMBU_CLOUD_TOKEN_PATH",
-    str(Path(__file__).with_name(".bambu-cloud-token.json")),
-))
+DEFAULT_TOKEN_PATH = Path(
+    os.environ.get(
+        "BAMBU_CLOUD_TOKEN_PATH",
+        str(Path(__file__).with_name(".bambu-cloud-token.json")),
+    )
+)
 
 # Headers identifying this client as OrcaSlicer, an officially-recognized
 # third-party client Bambu's Cloudflare rules let through. Values copied
@@ -87,18 +89,26 @@ def _request_with_retry(make_request, url, parse_json=True):
         if resp.text.strip():
             if not resp.ok:
                 print(f"  HTTP {resp.status_code} from {url}: {resp.text[:300]!r}")
-                print(f"  server={resp.headers.get('server')} cf-ray={resp.headers.get('cf-ray')}")
+                print(
+                    f"  server={resp.headers.get('server')} cf-ray={resp.headers.get('cf-ray')}"
+                )
             resp.raise_for_status()
             return resp.json() if parse_json else resp
         last_error = f"Empty response from {url}"
         if attempt < CLOUDFLARE_RETRY_ATTEMPTS:
-            print(f"  ({last_error} — likely a transient Cloudflare block, retrying in {CLOUDFLARE_RETRY_DELAY_SEC}s, attempt {attempt}/{CLOUDFLARE_RETRY_ATTEMPTS})")
+            print(
+                f"  ({last_error} — likely a transient Cloudflare block, retrying in {CLOUDFLARE_RETRY_DELAY_SEC}s, attempt {attempt}/{CLOUDFLARE_RETRY_ATTEMPTS})"
+            )
             time.sleep(CLOUDFLARE_RETRY_DELAY_SEC)
-    raise SystemExit(f"{last_error} after {CLOUDFLARE_RETRY_ATTEMPTS} attempts — Cloudflare is persistently blocking this request")
+    raise SystemExit(
+        f"{last_error} after {CLOUDFLARE_RETRY_ATTEMPTS} attempts — Cloudflare is persistently blocking this request"
+    )
 
 
 def api_post(scraper, url, body):
-    return _request_with_retry(lambda: scraper.post(url, headers=HEADERS, json=body, timeout=15), url)
+    return _request_with_retry(
+        lambda: scraper.post(url, headers=HEADERS, json=body, timeout=15), url
+    )
 
 
 def api_get(scraper, url, token):
@@ -106,7 +116,15 @@ def api_get(scraper, url, token):
         # Drop the User-Agent override on authenticated GETs: Cloudflare 403s the
         # combination of the bambu_network_agent UA + X-BBL-* headers against
         # cloudscraper's Chrome TLS fingerprint, but allows either alone.
-        lambda: scraper.get(url, headers={**{k: v for k, v in HEADERS.items() if k != "User-Agent"}, "Authorization": f"Bearer {token}"}, timeout=15), url,
+        lambda: scraper.get(
+            url,
+            headers={
+                **{k: v for k, v in HEADERS.items() if k != "User-Agent"},
+                "Authorization": f"Bearer {token}",
+            },
+            timeout=15,
+        ),
+        url,
     )
 
 
@@ -117,14 +135,22 @@ def handle_email_code(scraper, email):
     # helper used elsewhere; only the HTTP status matters here.
     send_resp = scraper.post(
         f"{API_BASE}/v1/user-service/user/sendemail/code",
-        headers=HEADERS, json={"email": email, "type": "codeLogin"}, timeout=15,
+        headers=HEADERS,
+        json={"email": email, "type": "codeLogin"},
+        timeout=15,
     )
     send_resp.raise_for_status()
     code = input("Enter the code emailed to you: ").strip()
-    resp = api_post(scraper, f"{API_BASE}/v1/user-service/user/login", {"account": email, "code": code})
+    resp = api_post(
+        scraper,
+        f"{API_BASE}/v1/user-service/user/login",
+        {"account": email, "code": code},
+    )
     token = resp.get("accessToken")
     if not token:
-        raise SystemExit(f"Email code verification did not return a token. Response: {json.dumps(resp)}")
+        raise SystemExit(
+            f"Email code verification did not return a token. Response: {json.dumps(resp)}"
+        )
     return token
 
 
@@ -140,8 +166,14 @@ def handle_authenticator_tfa(scraper, tfa_key):
         raise SystemExit("Could not obtain a CSRF token from bambulab.com/api/csrf")
     tfa_headers = {**HEADERS, "x-bbl-csrf-token": csrf}
     resp = _request_with_retry(
-        lambda: scraper.post(url, headers=tfa_headers, json={"tfaKey": tfa_key, "tfaCode": code}, timeout=15),
-        url, parse_json=False,
+        lambda: scraper.post(
+            url,
+            headers=tfa_headers,
+            json={"tfaKey": tfa_key, "tfaCode": code},
+            timeout=15,
+        ),
+        url,
+        parse_json=False,
     )
     token = resp.cookies.get_dict().get("token")
     if not token:
@@ -150,9 +182,15 @@ def handle_authenticator_tfa(scraper, tfa_key):
 
 
 def login(scraper, email, password):
-    resp = api_post(scraper, f"{API_BASE}/v1/user-service/user/login", {
-        "account": email, "password": password, "apiError": "",
-    })
+    resp = api_post(
+        scraper,
+        f"{API_BASE}/v1/user-service/user/login",
+        {
+            "account": email,
+            "password": password,
+            "apiError": "",
+        },
+    )
 
     if resp.get("accessToken"):
         return resp["accessToken"]
@@ -165,16 +203,28 @@ def login(scraper, email, password):
         print("2FA (authenticator app) required on this account.")
         return handle_authenticator_tfa(scraper, resp.get("tfaKey"))
 
-    raise SystemExit(f"Login did not return an access token or a recognized 2FA challenge. Response: {json.dumps(resp)}")
+    raise SystemExit(
+        f"Login did not return an access token or a recognized 2FA challenge. Response: {json.dumps(resp)}"
+    )
 
 
 def main():
     if cloudscraper is None:
         raise SystemExit("Missing dependency. Run: pip install -r requirements.txt")
 
-    parser = argparse.ArgumentParser(description="Authenticate with Bambu Lab's cloud API for publish-to-s3.py")
-    parser.add_argument("--email", default=os.environ.get("BAMBU_CLOUD_EMAIL"), help="Bambu account email")
-    parser.add_argument("--token-path", default=str(DEFAULT_TOKEN_PATH), help="Where to save the token JSON")
+    parser = argparse.ArgumentParser(
+        description="Authenticate with Bambu Lab's cloud API for publish-to-s3.py"
+    )
+    parser.add_argument(
+        "--email",
+        default=os.environ.get("BAMBU_CLOUD_EMAIL"),
+        help="Bambu account email",
+    )
+    parser.add_argument(
+        "--token-path",
+        default=str(DEFAULT_TOKEN_PATH),
+        help="Where to save the token JSON",
+    )
     args = parser.parse_args()
 
     email = args.email or input("Bambu account email: ").strip()
@@ -186,10 +236,14 @@ def main():
     access_token = login(scraper, email, password)
 
     print("Fetching account ID for MQTT...")
-    profile = api_get(scraper, f"{API_BASE}/v1/design-user-service/my/preference", access_token)
+    profile = api_get(
+        scraper, f"{API_BASE}/v1/design-user-service/my/preference", access_token
+    )
     uid = profile.get("uid")
     if not uid:
-        raise SystemExit(f"Could not find 'uid' in profile response: {json.dumps(profile)}")
+        raise SystemExit(
+            f"Could not find 'uid' in profile response: {json.dumps(profile)}"
+        )
 
     token_data = {
         "access_token": access_token,
@@ -203,7 +257,9 @@ def main():
 
     print(f"Saved to {token_path}")
     print(f"  MQTT username will be: u_{uid}")
-    print("  Token is valid for ~90 days. Re-run this script when publish-to-s3.py logs an auth error.")
+    print(
+        "  Token is valid for ~90 days. Re-run this script when publish-to-s3.py logs an auth error."
+    )
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ import ssl
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ftplib import FTP, FTP_TLS
 from pathlib import Path
 
@@ -96,20 +96,28 @@ MQTT_PORT = 8883
 FTPS_PORT = 990
 LAN_MQTT_USERNAME = "bblp"
 CLOUD_MQTT_HOST = "us.mqtt.bambulab.com"
-DEFAULT_CLOUD_TOKEN_PATH = Path(os.environ.get(
-    "BAMBU_CLOUD_TOKEN_PATH",
-    str(Path(__file__).with_name(".bambu-cloud-token.json")),
-))
+DEFAULT_CLOUD_TOKEN_PATH = Path(
+    os.environ.get(
+        "BAMBU_CLOUD_TOKEN_PATH",
+        str(Path(__file__).with_name(".bambu-cloud-token.json")),
+    )
+)
 PUBLISH_INTERVAL_SEC = 3
-CLOUD_TASK_SYNC_INTERVAL_SEC = 600  # how often to refresh print history from Bambu's cloud task list
+CLOUD_TASK_SYNC_INTERVAL_SEC = (
+    600  # how often to refresh print history from Bambu's cloud task list
+)
 CLOUD_API_BASE = "https://api.bambulab.com"
 # Real 3D models for prints that came from MakerWorld, fetched through the
 # cloud (no printer FTPS access needed). Capped so a huge project can't stall
 # the publish loop, bloat S3 or choke the browser viewer.
 MODEL_MAX_BYTES = int(float(os.environ.get("BAMBU_MODEL_MAX_MB", "40")) * 1024 * 1024)
 MODELS_PER_SYNC = 2
-YOUTUBE_LOOKUP_INTERVAL_SEC = 30  # how often to re-check which broadcast is live while printing
-LIVE_MODEL_RETRY_SEC = 60  # re-check the cloud task list this often while a job has no model yet
+YOUTUBE_LOOKUP_INTERVAL_SEC = (
+    30  # how often to re-check which broadcast is live while printing
+)
+LIVE_MODEL_RETRY_SEC = (
+    60  # re-check the cloud task list this often while a job has no model yet
+)
 # Same OrcaSlicer client identity bambu_cloud_login.py uses to get past
 # Bambu's Cloudflare bot protection.
 CLOUD_API_HEADERS = {
@@ -125,10 +133,16 @@ CLOUD_API_HEADERS = {
     "X-BBL-Agent-OS-Type": "linux",
     "Accept": "application/json",
 }
-PUSHALL_INTERVAL_SEC = 120  # re-request full state periodically in case a delta was missed
+PUSHALL_INTERVAL_SEC = (
+    120  # re-request full state periodically in case a delta was missed
+)
 MAX_HISTORY = 20
 
-STATE_FILE = Path(os.environ.get("STATE_FILE_PATH", str(Path(__file__).with_name(".bambu-publisher-state.json"))))
+STATE_FILE = Path(
+    os.environ.get(
+        "STATE_FILE_PATH", str(Path(__file__).with_name(".bambu-publisher-state.json"))
+    )
+)
 
 GCODE_STATE_MAP = {
     "RUNNING": "PRINTING",
@@ -150,7 +164,7 @@ def fmt_temp(value):
 
 
 def iso_utc(dt=None):
-    return (dt or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (dt or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def job_display_name(raw):
@@ -159,7 +173,11 @@ def job_display_name(raw):
     ("/data/Metadata/plate_1.gcode" for every cloud print). subtask_name is
     the project name shown in Bambu Studio/Handy, so prefer it.
     """
-    return (raw or {}).get("subtask_name") or (raw or {}).get("gcode_file") or "Unknown job"
+    return (
+        (raw or {}).get("subtask_name")
+        or (raw or {}).get("gcode_file")
+        or "Unknown job"
+    )
 
 
 def fmt_duration(seconds):
@@ -216,8 +234,10 @@ class PrinterState:
         # project name too. A new job must drop the previous job's live model,
         # or the viewer (and the history archive) shows the wrong print.
         job_key = (
-            self.raw.get("task_id"), self.raw.get("subtask_id"),
-            self.raw.get("subtask_name"), gcode_file,
+            self.raw.get("task_id"),
+            self.raw.get("subtask_id"),
+            self.raw.get("subtask_name"),
+            gcode_file,
         )
         if gcode_file and job_key != self.job_key:
             self.job_key = job_key
@@ -276,19 +296,27 @@ class PrinterState:
                 if not tray_type:
                     continue
                 color_hex = (tray.get("tray_color") or "FFFFFFFF")[:6] or "FFFFFF"
-                slots.append({
-                    "slot": int(tray_id) + 1 if tray_id is not None else len(slots) + 1,
-                    "material": tray_type,
-                    "color": f"#{color_hex}",
-                    "active": tray_id is not None and tray_id == tray_now,
-                })
+                slots.append(
+                    {
+                        "slot": int(tray_id) + 1
+                        if tray_id is not None
+                        else len(slots) + 1,
+                        "material": tray_type,
+                        "color": f"#{color_hex}",
+                        "active": tray_id is not None and tray_id == tray_now,
+                    }
+                )
         return slots
 
     def to_payload(self):
         gcode_state = self.raw.get("gcode_state")
-        status = GCODE_STATE_MAP.get(gcode_state, "OFFLINE" if gcode_state is None else "IDLE")
+        status = GCODE_STATE_MAP.get(
+            gcode_state, "OFFLINE" if gcode_state is None else "IDLE"
+        )
 
-        elapsed = fmt_duration(time.time() - self.print_start) if self.print_start else None
+        elapsed = (
+            fmt_duration(time.time() - self.print_start) if self.print_start else None
+        )
         remaining_min = self.raw.get("mc_remaining_time")
 
         return {
@@ -318,7 +346,7 @@ class PrinterState:
             # started on demand (see camera-relay/controller.sh), so outside a
             # print the embed would be a dead player.
             "streamUrl": self.stream_url if status in ("PRINTING", "PAUSED") else None,
-            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "updatedAt": datetime.now(UTC).isoformat(),
             "publisherStartedAt": self.started_at,
         }
 
@@ -359,13 +387,17 @@ def load_cloud_token(token_path):
         obtained_at = data["obtained_at"]
         expires_in = data["expires_in"]
     except (json.JSONDecodeError, KeyError, OSError) as e:
-        log.error("Cloud token file at %s is invalid (%s) — re-run bambu_cloud_login.py", token_path, e)
+        log.error(
+            "Cloud token file at %s is invalid (%s) — re-run bambu_cloud_login.py",
+            token_path,
+            e,
+        )
         return None
 
     if time.time() > obtained_at + expires_in:
         log.error(
             "Cloud token expired (obtained %s, valid ~90 days) — run: python3 bambu_cloud_login.py",
-            datetime.fromtimestamp(obtained_at, tz=timezone.utc).isoformat(),
+            datetime.fromtimestamp(obtained_at, tz=UTC).isoformat(),
         )
         return None
 
@@ -403,7 +435,9 @@ class ImplicitFTP_TLS(FTP_TLS):
         # some printers reject data connections that don't.
         conn, size = FTP.ntransfercmd(self, cmd, rest)
         if self._prot_p:
-            conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+            conn = self.context.wrap_socket(
+                conn, server_hostname=self.host, session=self.sock.session
+            )
         return conn, size
 
 
@@ -449,7 +483,9 @@ def try_fetch_current_3mf(host, access_code, gcode_file, subtask_name=None):
             names = ftps.nlst()
             match = None
             for candidate in candidates:
-                match = next((n for n in names if n.rsplit("/", 1)[-1] == candidate), None)
+                match = next(
+                    (n for n in names if n.rsplit("/", 1)[-1] == candidate), None
+                )
                 if match:
                     break
             if not match and directory == "/cache":
@@ -476,7 +512,7 @@ def parse_cloud_time(value):
     if not value:
         return None
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc)
+        return datetime.fromisoformat(str(value)).astimezone(UTC)
     except ValueError:
         return None
 
@@ -506,7 +542,8 @@ def cloud_task_to_entry(task):
         "id": f"task-{task['id']}",
         "title": task.get("title") or task.get("designTitle") or "Untitled print",
         "name": task.get("title") or task.get("designTitle") or "Untitled print",
-        "plate": task.get("plateName") or (f"Plate {task['plateIndex']}" if task.get("plateIndex") else None),
+        "plate": task.get("plateName")
+        or (f"Plate {task['plateIndex']}" if task.get("plateIndex") else None),
         "modelUrl": None,
         "thumbnailUrl": None,  # filled in once the cover image is mirrored to S3
         "material": cloud_task_material(task),
@@ -523,6 +560,7 @@ def carry_over_models(old_entries, new_entries, window_sec=15 * 60):
     cloud task list replaces the history: match by id, else by title and a
     completion time within window_sec.
     """
+
     def ts(entry):
         when = parse_cloud_time(entry.get("completedAt"))
         return when.timestamp() if when else None
@@ -535,7 +573,8 @@ def carry_over_models(old_entries, new_entries, window_sec=15 * 60):
             same_id = old.get("id") == entry.get("id")
             close = (
                 old.get("title") == entry.get("title")
-                and ts(old) is not None and ts(entry) is not None
+                and ts(old) is not None
+                and ts(entry) is not None
                 and abs(ts(old) - ts(entry)) <= window_sec
             )
             if same_id or close:
@@ -568,7 +607,9 @@ class BambuCloudTasks:
 
     def fetch_tasks(self, limit=MAX_HISTORY + 5):
         if not self.session:
-            log.warning("cloudscraper isn't installed, so cloud print history is unavailable")
+            log.warning(
+                "cloudscraper isn't installed, so cloud print history is unavailable"
+            )
             return None
         try:
             resp = self.session.get(
@@ -576,8 +617,10 @@ class BambuCloudTasks:
                 params={"deviceId": self.serial, "limit": limit},
                 # No User-Agent override: Cloudflare 403s the bambu_network_agent UA
                 # combined with X-BBL-* headers against cloudscraper's Chrome fingerprint.
-                headers={**{k: v for k, v in CLOUD_API_HEADERS.items() if k != "User-Agent"},
-                         "Authorization": f"Bearer {self.access_token}"},
+                headers={
+                    **{k: v for k, v in CLOUD_API_HEADERS.items() if k != "User-Agent"},
+                    "Authorization": f"Bearer {self.access_token}",
+                },
                 timeout=20,
             )
             resp.raise_for_status()
@@ -586,7 +629,9 @@ class BambuCloudTasks:
             log.warning("Could not fetch cloud print history: %s", e)
             return None
         # The endpoint can return tasks for every printer on the account.
-        return [t for t in hits if not t.get("deviceId") or t.get("deviceId") == self.serial]
+        return [
+            t for t in hits if not t.get("deviceId") or t.get("deviceId") == self.serial
+        ]
 
     def mirror_cover(self, task, key):
         """
@@ -611,11 +656,15 @@ class BambuCloudTasks:
             content_type = resp.headers.get("Content-Type", "image/png").split(";")[0]
             if not content_type.startswith("image/"):
                 return None
-            self.s3.put_object(Bucket=self.bucket, Key=key, Body=resp.content, ContentType=content_type)
+            self.s3.put_object(
+                Bucket=self.bucket, Key=key, Body=resp.content, ContentType=content_type
+            )
             self._mirrored.add(key)
             return f"/{key}"
         except Exception as e:
-            log.warning("Could not mirror cover image for task %s: %s", task.get("id"), e)
+            log.warning(
+                "Could not mirror cover image for task %s: %s", task.get("id"), e
+            )
             return None
 
     def mirror_model(self, task, force=False):
@@ -643,12 +692,16 @@ class BambuCloudTasks:
             return None  # try again next sync; don't memoize
         self._models_this_sync += 1
         self._model_done[instance] = None  # memoize failures/skips until restart
-        headers = {**{k: v for k, v in CLOUD_API_HEADERS.items() if k != "User-Agent"},
-                   "Authorization": f"Bearer {self.access_token}"}
+        headers = {
+            **{k: v for k, v in CLOUD_API_HEADERS.items() if k != "User-Agent"},
+            "Authorization": f"Bearer {self.access_token}",
+        }
         try:
             meta = self.session.get(
                 f"{CLOUD_API_BASE}/v1/design-service/instance/{instance}/f3mf",
-                params={"type": "download"}, headers=headers, timeout=20,
+                params={"type": "download"},
+                headers=headers,
+                timeout=20,
             )
             meta.raise_for_status()
             url = meta.json().get("url")
@@ -658,24 +711,46 @@ class BambuCloudTasks:
                 resp.raise_for_status()
                 size = int(resp.headers.get("Content-Length") or 0)
                 if size > MODEL_MAX_BYTES:
-                    log.info("Skipping model for instance %s: %.0f MB exceeds the %.0f MB cap (BAMBU_MODEL_MAX_MB)",
-                             instance, size / 1048576, MODEL_MAX_BYTES / 1048576)
+                    log.info(
+                        "Skipping model for instance %s: %.0f MB exceeds the %.0f MB cap (BAMBU_MODEL_MAX_MB)",
+                        instance,
+                        size / 1048576,
+                        MODEL_MAX_BYTES / 1048576,
+                    )
                     return None
                 body = bytearray()
                 for chunk in resp.iter_content(1 << 20):
                     body.extend(chunk)
                     if len(body) > MODEL_MAX_BYTES:
-                        log.info("Skipping model for instance %s: over the size cap", instance)
+                        log.info(
+                            "Skipping model for instance %s: over the size cap",
+                            instance,
+                        )
                         return None
             if body[:2] != b"PK":
-                log.warning("Model download for instance %s wasn't a 3MF/zip file", instance)
+                log.warning(
+                    "Model download for instance %s wasn't a 3MF/zip file", instance
+                )
                 return None
-            self.s3.put_object(Bucket=self.bucket, Key=key, Body=bytes(body), ContentType="model/3mf")
-            log.info("Uploaded model for instance %s (%.1f MB) -> s3://%s/%s", instance, len(body) / 1048576, self.bucket, key)
+            self.s3.put_object(
+                Bucket=self.bucket, Key=key, Body=bytes(body), ContentType="model/3mf"
+            )
+            log.info(
+                "Uploaded model for instance %s (%.1f MB) -> s3://%s/%s",
+                instance,
+                len(body) / 1048576,
+                self.bucket,
+                key,
+            )
             self._model_done[instance] = f"/{key}"
             return self._model_done[instance]
         except Exception as e:
-            log.warning("Could not fetch model for task %s (instance %s): %s", task.get("id"), instance, e)
+            log.warning(
+                "Could not fetch model for task %s (instance %s): %s",
+                task.get("id"),
+                instance,
+                e,
+            )
             return None
 
     def history(self, tasks):
@@ -685,7 +760,9 @@ class BambuCloudTasks:
             entry = cloud_task_to_entry(task)
             if not entry:
                 continue
-            entry["thumbnailUrl"] = self.mirror_cover(task, f"history/{entry['id']}.png")
+            entry["thumbnailUrl"] = self.mirror_cover(
+                task, f"history/{entry['id']}.png"
+            )
             entry["modelUrl"] = self.mirror_model(task)
             entries.append(entry)
         return entries[:MAX_HISTORY]
@@ -698,44 +775,76 @@ class BambuCloudTasks:
                 return task
         name = raw.get("subtask_name")
         for task in tasks:
-            if task.get("status") not in CLOUD_TASK_STATUS and name and task.get("title") == name:
+            if (
+                task.get("status") not in CLOUD_TASK_STATUS
+                and name
+                and task.get("title") == name
+            ):
                 return task
         return None
 
 
 class BambuMQTTPublisher:
-    def __init__(self, mode, host, serial, bucket, region, access_code=None, printer_ip=None,
-                 cloud_username=None, cloud_password=None, youtube_video_id=None, youtube=None,
-                 youtube_stream_key=None):
+    def __init__(
+        self,
+        mode,
+        host,
+        serial,
+        bucket,
+        region,
+        access_code=None,
+        printer_ip=None,
+        cloud_username=None,
+        cloud_password=None,
+        youtube_video_id=None,
+        youtube=None,
+        youtube_stream_key=None,
+    ):
         if boto3 is None or mqtt is None:
-            raise SystemExit("Missing dependencies. Run: pip install -r requirements.txt")
+            raise SystemExit(
+                "Missing dependencies. Run: pip install -r requirements.txt"
+            )
 
         self.mode = mode
         self.host = host
         self.serial = serial
-        self.access_code = access_code  # MQTT auth in lan mode; FTPS model fetch in both modes
+        self.access_code = (
+            access_code  # MQTT auth in lan mode; FTPS model fetch in both modes
+        )
         self.printer_ip = printer_ip or (host if mode == "lan" else None)
         self.bucket = bucket
         self.s3 = boto3.client("s3", region_name=region)
         # YOUTUBE_VIDEO_ID is a fixed fallback. With YouTube API access, the live
         # video ID is looked up while printing instead, because YouTube may give
         # each new broadcast a new ID (see youtube_live.py).
-        self._fallback_stream_url = embed_url(youtube_video_id) if youtube_video_id else None
+        self._fallback_stream_url = (
+            embed_url(youtube_video_id) if youtube_video_id else None
+        )
         self.youtube = youtube
         # With the printer's stream key, the publisher creates and starts its own
         # broadcast for each print instead of relying on Studio's default one.
-        self.broadcasts = BroadcastManager(youtube, youtube_stream_key) if youtube and youtube_stream_key else None
+        self.broadcasts = (
+            BroadcastManager(youtube, youtube_stream_key)
+            if youtube and youtube_stream_key
+            else None
+        )
         self._last_youtube_lookup = 0
-        self.state = PrinterState(stream_url=None if youtube else self._fallback_stream_url)
+        self.state = PrinterState(
+            stream_url=None if youtube else self._fallback_stream_url
+        )
         self._last_model_fetch_job = None
         self.cloud_tasks = (
-            BambuCloudTasks(cloud_password, serial, self.s3, bucket) if mode == "cloud" else None
+            BambuCloudTasks(cloud_password, serial, self.s3, bucket)
+            if mode == "cloud"
+            else None
         )
         self._last_cloud_sync = 0
         self._cloud_sync_requested = True
         self._stop = False
 
-        self.client = mqtt.Client(client_id=f"chrispivonka-3dprinting-{uuid.uuid4().hex[:8]}")
+        self.client = mqtt.Client(
+            client_id=f"chrispivonka-3dprinting-{uuid.uuid4().hex[:8]}"
+        )
         if mode == "lan":
             self.client.username_pw_set(LAN_MQTT_USERNAME, access_code)
             # Bambu printers use a self-signed cert in LAN-only mode — there's
@@ -754,7 +863,9 @@ class BambuMQTTPublisher:
     def _on_connect(self, client, userdata, flags, rc):
         if rc != 0:
             if self.mode == "lan":
-                log.error("MQTT connect failed (rc=%s) — check IP/serial/access code", rc)
+                log.error(
+                    "MQTT connect failed (rc=%s) — check IP/serial/access code", rc
+                )
             else:
                 log.error(
                     "MQTT connect failed (rc=%s) — cloud token may be invalid/expired, "
@@ -767,7 +878,9 @@ class BambuMQTTPublisher:
         self._request_pushall()
 
     def _on_disconnect(self, client, userdata, rc):
-        log.warning("Disconnected from %s MQTT broker (rc=%s), will retry", self.mode, rc)
+        log.warning(
+            "Disconnected from %s MQTT broker (rc=%s), will retry", self.mode, rc
+        )
 
     def _request_pushall(self):
         topic = f"device/{self.serial}/request"
@@ -806,9 +919,16 @@ class BambuMQTTPublisher:
             )
             entry["modelUrl"] = f"/{history_key}"
             self.state._save_history()
-            log.info("Archived model for %s -> s3://%s/%s", entry["id"], self.bucket, history_key)
+            log.info(
+                "Archived model for %s -> s3://%s/%s",
+                entry["id"],
+                self.bucket,
+                history_key,
+            )
         except Exception as e:
-            log.warning("Could not archive model for completed job %s: %s", entry["id"], e)
+            log.warning(
+                "Could not archive model for completed job %s: %s", entry["id"], e
+            )
 
     def _maybe_fetch_model(self):
         if not (self.printer_ip and self.access_code):
@@ -819,7 +939,10 @@ class BambuMQTTPublisher:
             return
         self._last_model_fetch_job = job_key
         result = try_fetch_current_3mf(
-            self.printer_ip, self.access_code, gcode_file, self.state.raw.get("subtask_name"),
+            self.printer_ip,
+            self.access_code,
+            gcode_file,
+            self.state.raw.get("subtask_name"),
         )
         if not result:
             return
@@ -828,7 +951,9 @@ class BambuMQTTPublisher:
         # live/current.3mf would keep serving the previous job's model.
         job_hash = hashlib.sha1(repr(job_key).encode("utf-8")).hexdigest()[:12]
         key = f"live/{job_hash}.3mf"
-        self.s3.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType="model/3mf")
+        self.s3.put_object(
+            Bucket=self.bucket, Key=key, Body=data, ContentType="model/3mf"
+        )
         self.state.raw["_live_model_key"] = key
         log.info("Uploaded live model %s -> s3://%s/%s", filename, self.bucket, key)
 
@@ -844,8 +969,11 @@ class BambuMQTTPublisher:
             and not self.state.raw.get("_live_model_url")
             and now - self._last_cloud_sync >= LIVE_MODEL_RETRY_SEC
         )
-        if not self._cloud_sync_requested and not waiting_for_model \
-                and now - self._last_cloud_sync < CLOUD_TASK_SYNC_INTERVAL_SEC:
+        if (
+            not self._cloud_sync_requested
+            and not waiting_for_model
+            and now - self._last_cloud_sync < CLOUD_TASK_SYNC_INTERVAL_SEC
+        ):
             return
         self._cloud_sync_requested = False
         self._last_cloud_sync = now
@@ -860,8 +988,14 @@ class BambuMQTTPublisher:
             self.state.history = history
             self.state._save_history()
         running = self.cloud_tasks.running_task(tasks, self.state.raw)
-        if running and self.state.raw.get("gcode_state") in ("RUNNING", "PREPARE", "PAUSE"):
-            self.state.thumbnail_url = self.cloud_tasks.mirror_cover(running, f"live/task-{running['id']}.png")
+        if running and self.state.raw.get("gcode_state") in (
+            "RUNNING",
+            "PREPARE",
+            "PAUSE",
+        ):
+            self.state.thumbnail_url = self.cloud_tasks.mirror_cover(
+                running, f"live/task-{running['id']}.png"
+            )
             # No FTPS model (needs the printer's access code)? Use the cloud copy.
             if not self.state.raw.get("_live_model_key"):
                 url = self.cloud_tasks.mirror_model(running, force=True)
@@ -873,7 +1007,9 @@ class BambuMQTTPublisher:
         if not self.youtube:
             return
         if self.state.raw.get("gcode_state") not in ("RUNNING", "PREPARE", "PAUSE"):
-            self._last_youtube_lookup = 0  # look up right away when the next print starts
+            self._last_youtube_lookup = (
+                0  # look up right away when the next print starts
+            )
             if self.broadcasts and self.broadcasts.broadcast_id:
                 self.broadcasts.reset()  # next print gets a fresh broadcast (auto-stop ends this one)
             return
@@ -886,11 +1022,18 @@ class BambuMQTTPublisher:
         else:
             ok, video_id = self.youtube.active_video_id()
         if not ok:
-            new_url = self._fallback_stream_url  # lookup failed: use the fixed ID if there is one
+            new_url = (
+                self._fallback_stream_url
+            )  # lookup failed: use the fixed ID if there is one
         else:
-            new_url = embed_url(video_id) if video_id else None  # None: not live yet, show the model
+            new_url = (
+                embed_url(video_id) if video_id else None
+            )  # None: not live yet, show the model
         if new_url != self.state.stream_url:
-            log.info("Live stream: %s", "found a live broadcast" if new_url else "none live yet")
+            log.info(
+                "Live stream: %s",
+                "found a live broadcast" if new_url else "none live yet",
+            )
             self.state.stream_url = new_url
 
     def _publish_status(self):
@@ -910,7 +1053,8 @@ class BambuMQTTPublisher:
         )
         log.info(
             "Published: status=%s progress=%s%%",
-            payload["status"], payload.get("progressPercent"),
+            payload["status"],
+            payload.get("progressPercent"),
         )
 
     def run(self):
@@ -938,17 +1082,51 @@ class BambuMQTTPublisher:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Publish live Bambu Lab telemetry to S3")
-    parser.add_argument("--mode", choices=["cloud", "lan"], default=os.environ.get("BAMBU_CONNECTION_MODE", "cloud"),
-                         help="cloud: via Bambu account + bambu_cloud_login.py (default). lan: direct to printer, requires LAN-only + Developer Mode.")
-    parser.add_argument("--host", default=os.environ.get("BAMBU_IP"), help="Printer LAN IP address (lan mode: required; cloud mode: optional, enables fetching the 3D model over FTPS)")
-    parser.add_argument("--serial", default=os.environ.get("BAMBU_SERIAL"), help="Printer serial number (both modes)")
-    parser.add_argument("--access-code", default=os.environ.get("BAMBU_ACCESS_CODE"), help="Printer access code (lan mode: required; cloud mode: optional, with --host enables 3D model fetch)")
-    parser.add_argument("--cloud-token-path", default=str(DEFAULT_CLOUD_TOKEN_PATH), help="Path to the token saved by bambu_cloud_login.py (cloud mode only)")
-    parser.add_argument("--stack-name", default=os.environ.get("PRINTING_STACK_NAME", "printing3d"), help="CloudFormation stack name to resolve the bucket from")
-    parser.add_argument("--bucket", default=None, help="S3 bucket (skips CloudFormation lookup)")
-    parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"), help="AWS region")
-    parser.add_argument("--youtube-video-id", default=os.environ.get("YOUTUBE_VIDEO_ID"), help="YouTube Live video ID (from the same persistent stream the camera-relay pushes to) — embedded as the live feed on the page")
+    parser = argparse.ArgumentParser(
+        description="Publish live Bambu Lab telemetry to S3"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["cloud", "lan"],
+        default=os.environ.get("BAMBU_CONNECTION_MODE", "cloud"),
+        help="cloud: via Bambu account + bambu_cloud_login.py (default). lan: direct to printer, requires LAN-only + Developer Mode.",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("BAMBU_IP"),
+        help="Printer LAN IP address (lan mode: required; cloud mode: optional, enables fetching the 3D model over FTPS)",
+    )
+    parser.add_argument(
+        "--serial",
+        default=os.environ.get("BAMBU_SERIAL"),
+        help="Printer serial number (both modes)",
+    )
+    parser.add_argument(
+        "--access-code",
+        default=os.environ.get("BAMBU_ACCESS_CODE"),
+        help="Printer access code (lan mode: required; cloud mode: optional, with --host enables 3D model fetch)",
+    )
+    parser.add_argument(
+        "--cloud-token-path",
+        default=str(DEFAULT_CLOUD_TOKEN_PATH),
+        help="Path to the token saved by bambu_cloud_login.py (cloud mode only)",
+    )
+    parser.add_argument(
+        "--stack-name",
+        default=os.environ.get("PRINTING_STACK_NAME", "printing3d"),
+        help="CloudFormation stack name to resolve the bucket from",
+    )
+    parser.add_argument(
+        "--bucket", default=None, help="S3 bucket (skips CloudFormation lookup)"
+    )
+    parser.add_argument(
+        "--region", default=os.environ.get("AWS_REGION", "us-east-1"), help="AWS region"
+    )
+    parser.add_argument(
+        "--youtube-video-id",
+        default=os.environ.get("YOUTUBE_VIDEO_ID"),
+        help="YouTube Live video ID (from the same persistent stream the camera-relay pushes to) — embedded as the live feed on the page",
+    )
     args = parser.parse_args()
 
     if not args.serial:
@@ -957,31 +1135,63 @@ def main():
     cloud_username = cloud_password = None
     printer_ip = args.host
     if args.mode == "lan":
-        missing = [name for name, val in (("--host", args.host), ("--access-code", args.access_code)) if not val]
+        missing = [
+            name
+            for name, val in (
+                ("--host", args.host),
+                ("--access-code", args.access_code),
+            )
+            if not val
+        ]
         if missing:
-            parser.error(f"lan mode missing required value(s): {', '.join(missing)} (flag or matching env var)")
+            parser.error(
+                f"lan mode missing required value(s): {', '.join(missing)} (flag or matching env var)"
+            )
     else:
         token = load_cloud_token(Path(args.cloud_token_path))
         if not token:
-            raise SystemExit(1)  # load_cloud_token already logged a specific, actionable error
+            raise SystemExit(
+                1
+            )  # load_cloud_token already logged a specific, actionable error
         cloud_username, cloud_password = token
-        printer_ip = args.host  # optional in cloud mode: used only for the FTPS model fetch
+        printer_ip = (
+            args.host
+        )  # optional in cloud mode: used only for the FTPS model fetch
         args.host = CLOUD_MQTT_HOST
 
     bucket = args.bucket or resolve_bucket(args.stack_name, args.region)
-    log.info("Publishing telemetry for printer %s -> s3://%s (mode=%s)", args.serial, bucket, args.mode)
+    log.info(
+        "Publishing telemetry for printer %s -> s3://%s (mode=%s)",
+        args.serial,
+        bucket,
+        args.mode,
+    )
 
     publisher = BambuMQTTPublisher(
-        args.mode, args.host, args.serial, bucket, args.region,
+        args.mode,
+        args.host,
+        args.serial,
+        bucket,
+        args.region,
         access_code=args.access_code,
         printer_ip=printer_ip,
-        cloud_username=cloud_username, cloud_password=cloud_password,
+        cloud_username=cloud_username,
+        cloud_password=cloud_password,
         youtube_video_id=args.youtube_video_id,
         youtube=(
-            YouTubeLive(os.environ["YOUTUBE_OAUTH_CLIENT_ID"], os.environ["YOUTUBE_OAUTH_CLIENT_SECRET"],
-                        os.environ["YOUTUBE_OAUTH_REFRESH_TOKEN"])
-            if all(os.environ.get(k) for k in (
-                "YOUTUBE_OAUTH_CLIENT_ID", "YOUTUBE_OAUTH_CLIENT_SECRET", "YOUTUBE_OAUTH_REFRESH_TOKEN"))
+            YouTubeLive(
+                os.environ["YOUTUBE_OAUTH_CLIENT_ID"],
+                os.environ["YOUTUBE_OAUTH_CLIENT_SECRET"],
+                os.environ["YOUTUBE_OAUTH_REFRESH_TOKEN"],
+            )
+            if all(
+                os.environ.get(k)
+                for k in (
+                    "YOUTUBE_OAUTH_CLIENT_ID",
+                    "YOUTUBE_OAUTH_CLIENT_SECRET",
+                    "YOUTUBE_OAUTH_REFRESH_TOKEN",
+                )
+            )
             else None
         ),
         youtube_stream_key=os.environ.get("YOUTUBE_STREAM_KEY") or None,

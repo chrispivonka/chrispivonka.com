@@ -1,0 +1,3 @@
+# hadolint settings (the shared CI lints every Dockerfile with them).
+ignored:
+  - DL3008 # apt package pins: the images track the distribution's current packages
