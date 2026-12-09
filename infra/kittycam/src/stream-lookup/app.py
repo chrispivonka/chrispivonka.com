@@ -20,7 +20,6 @@ import logging
 import os
 
 import boto3
-
 from youtube_live import YouTubeLive
 
 log = logging.getLogger()
@@ -41,7 +40,9 @@ def _youtube_client():
     global _youtube
     if _youtube is None:
         creds = json.loads(secrets.get_secret_value(SecretId=SECRET_ID)["SecretString"])
-        _youtube = YouTubeLive(creds["client_id"], creds["client_secret"], creds["refresh_token"])
+        _youtube = YouTubeLive(
+            creds["client_id"], creds["client_secret"], creds["refresh_token"]
+        )
     return _youtube
 
 

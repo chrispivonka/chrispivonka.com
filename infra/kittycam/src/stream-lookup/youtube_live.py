@@ -50,19 +50,23 @@ class YouTubeLive:
     def _token(self):
         if self._access_token and time.time() < self._expires_at - 60:
             return self._access_token
-        data = _http_json(TOKEN_URL, data={
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-            "refresh_token": self.refresh_token,
-            "grant_type": "refresh_token",
-        })
+        data = _http_json(
+            TOKEN_URL,
+            data={
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+                "refresh_token": self.refresh_token,
+                "grant_type": "refresh_token",
+            },
+        )
         self._access_token = data["access_token"]
         self._expires_at = time.time() + int(data.get("expires_in", 3600))
         return self._access_token
 
     def _list_broadcasts(self, **params):
         return _http_json(
-            f"{API_BASE}/liveBroadcasts?" + urllib.parse.urlencode({"part": "id,status", **params}),
+            f"{API_BASE}/liveBroadcasts?"
+            + urllib.parse.urlencode({"part": "id,status", **params}),
             headers={"Authorization": f"Bearer {self._token()}"},
         )
 
@@ -81,17 +85,25 @@ class YouTubeLive:
         """
         try:
             try:
-                data = self._list_broadcasts(broadcastStatus="active", broadcastType="all", maxResults=5)
+                data = self._list_broadcasts(
+                    broadcastStatus="active", broadcastType="all", maxResults=5
+                )
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
-                log.info("liveBroadcasts rejected broadcastStatus=active (HTTP 400); listing own broadcasts instead")
-                data = self._list_broadcasts(mine="true", broadcastType="all", maxResults=50)
+                log.info(
+                    "liveBroadcasts rejected broadcastStatus=active (HTTP 400); listing own broadcasts instead"
+                )
+                data = self._list_broadcasts(
+                    mine="true", broadcastType="all", maxResults=50
+                )
         except urllib.error.HTTPError as e:
             detail = ""
             try:
                 detail = json.loads(e.read().decode()).get("error", {})
-                detail = detail.get("message") if isinstance(detail, dict) else str(detail)
+                detail = (
+                    detail.get("message") if isinstance(detail, dict) else str(detail)
+                )
             except Exception:
                 pass
             log.warning("YouTube lookup failed: HTTP %s %s", e.code, detail or "")
@@ -103,6 +115,10 @@ class YouTubeLive:
             return False, None
 
         for item in data.get("items") or []:
-            if (item.get("status") or {}).get("lifeCycleStatus") in ("live", "liveStarting", "testing"):
+            if (item.get("status") or {}).get("lifeCycleStatus") in (
+                "live",
+                "liveStarting",
+                "testing",
+            ):
                 return True, item.get("id")
         return True, None

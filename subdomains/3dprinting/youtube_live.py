@@ -62,12 +62,15 @@ class YouTubeLive:
     def _token(self):
         if self._access_token and time.time() < self._expires_at - 60:
             return self._access_token
-        data = _http_json(TOKEN_URL, data={
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-            "refresh_token": self.refresh_token,
-            "grant_type": "refresh_token",
-        })
+        data = _http_json(
+            TOKEN_URL,
+            data={
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+                "refresh_token": self.refresh_token,
+                "grant_type": "refresh_token",
+            },
+        )
         self._access_token = data["access_token"]
         self._expires_at = time.time() + int(data.get("expires_in", 3600))
         return self._access_token
@@ -76,12 +79,14 @@ class YouTubeLive:
         return _http_json(
             f"{API_BASE}/{path}?" + urllib.parse.urlencode(params),
             headers={"Authorization": f"Bearer {self._token()}"},
-            json_body=json_body, method=method,
+            json_body=json_body,
+            method=method,
         )
 
     def _list_broadcasts(self, **params):
         return _http_json(
-            f"{API_BASE}/liveBroadcasts?" + urllib.parse.urlencode({"part": "id,status", **params}),
+            f"{API_BASE}/liveBroadcasts?"
+            + urllib.parse.urlencode({"part": "id,status", **params}),
             headers={"Authorization": f"Bearer {self._token()}"},
         )
 
@@ -100,17 +105,25 @@ class YouTubeLive:
         """
         try:
             try:
-                data = self._list_broadcasts(broadcastStatus="active", broadcastType="all", maxResults=5)
+                data = self._list_broadcasts(
+                    broadcastStatus="active", broadcastType="all", maxResults=5
+                )
             except urllib.error.HTTPError as e:
                 if e.code != 400:
                     raise
-                log.info("liveBroadcasts rejected broadcastStatus=active (HTTP 400); listing own broadcasts instead")
-                data = self._list_broadcasts(mine="true", broadcastType="all", maxResults=50)
+                log.info(
+                    "liveBroadcasts rejected broadcastStatus=active (HTTP 400); listing own broadcasts instead"
+                )
+                data = self._list_broadcasts(
+                    mine="true", broadcastType="all", maxResults=50
+                )
         except urllib.error.HTTPError as e:
             detail = ""
             try:
                 detail = json.loads(e.read().decode()).get("error", {})
-                detail = detail.get("message") if isinstance(detail, dict) else str(detail)
+                detail = (
+                    detail.get("message") if isinstance(detail, dict) else str(detail)
+                )
             except Exception:
                 pass
             log.warning("YouTube lookup failed: HTTP %s %s", e.code, detail or "")
@@ -122,7 +135,11 @@ class YouTubeLive:
             return False, None
 
         for item in data.get("items") or []:
-            if (item.get("status") or {}).get("lifeCycleStatus") in ("live", "liveStarting", "testing"):
+            if (item.get("status") or {}).get("lifeCycleStatus") in (
+                "live",
+                "liveStarting",
+                "testing",
+            ):
                 return True, item.get("id")
         return True, None
 
@@ -181,9 +198,14 @@ class BroadcastManager:
                 status = ((current or {}).get("status") or {}).get("lifeCycleStatus")
                 if status in self.UNSTARTED:
                     self._delete(self.broadcast_id)
-                    log.info("YouTube: deleted broadcast %s, which never went live", self.broadcast_id)
+                    log.info(
+                        "YouTube: deleted broadcast %s, which never went live",
+                        self.broadcast_id,
+                    )
             except Exception as e:
-                log.warning("YouTube: could not clean up broadcast %s: %s", self.broadcast_id, e)
+                log.warning(
+                    "YouTube: could not clean up broadcast %s: %s", self.broadcast_id, e
+                )
         self.broadcast_id = None
         self.nudge_works = True
         self.bound_at = 0
@@ -207,50 +229,87 @@ class BroadcastManager:
         earlier print, a crash, or a restart). YouTube auto-starts the oldest
         bound one when data arrives, so any leftover steals the stream.
         """
-        data = self.yt._api("liveBroadcasts", {"part": "id,status,contentDetails", "mine": "true",
-                                               "broadcastType": "all", "maxResults": 50})
+        data = self.yt._api(
+            "liveBroadcasts",
+            {
+                "part": "id,status,contentDetails",
+                "mine": "true",
+                "broadcastType": "all",
+                "maxResults": 50,
+            },
+        )
         for item in data.get("items") or []:
             bound = (item.get("contentDetails") or {}).get("boundStreamId")
             status = (item.get("status") or {}).get("lifeCycleStatus")
-            if bound == stream_id and status in self.UNSTARTED and item.get("id") != self.broadcast_id:
+            if (
+                bound == stream_id
+                and status in self.UNSTARTED
+                and item.get("id") != self.broadcast_id
+            ):
                 try:
                     self._delete(item["id"])
-                    log.info("YouTube: deleted leftover broadcast %s (%s) bound to the printer stream",
-                             item["id"], status)
+                    log.info(
+                        "YouTube: deleted leftover broadcast %s (%s) bound to the printer stream",
+                        item["id"],
+                        status,
+                    )
                 except Exception as e:
-                    log.warning("YouTube: could not delete leftover broadcast %s: %s", item.get("id"), e)
+                    log.warning(
+                        "YouTube: could not delete leftover broadcast %s: %s",
+                        item.get("id"),
+                        e,
+                    )
 
     def _find_stream(self):
-        data = self.yt._api("liveStreams", {"part": "id,cdn,status", "mine": "true", "maxResults": 50})
+        data = self.yt._api(
+            "liveStreams", {"part": "id,cdn,status", "mine": "true", "maxResults": 50}
+        )
         for item in data.get("items") or []:
-            if ((item.get("cdn") or {}).get("ingestionInfo") or {}).get("streamName") == self.stream_key:
+            if ((item.get("cdn") or {}).get("ingestionInfo") or {}).get(
+                "streamName"
+            ) == self.stream_key:
                 return item
         return None
 
     def _broadcast(self, broadcast_id):
-        data = self.yt._api("liveBroadcasts", {"part": "id,status,contentDetails", "id": broadcast_id})
+        data = self.yt._api(
+            "liveBroadcasts", {"part": "id,status,contentDetails", "id": broadcast_id}
+        )
         items = data.get("items") or []
         return items[0] if items else None
 
     def _create_and_bind(self, stream_id):
         self._delete_leftovers(stream_id)
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        created = self._write("liveBroadcasts", {"part": "id,snippet,status,contentDetails"}, json_body={
-            "snippet": {"title": self.title, "scheduledStartTime": now},
-            "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False},
-            "contentDetails": {
-                "enableAutoStart": True,
-                "enableAutoStop": True,
-                "latencyPreference": "normal",
-                "enableDvr": False,
-                "monitorStream": {"enableMonitorStream": False},
+        created = self._write(
+            "liveBroadcasts",
+            {"part": "id,snippet,status,contentDetails"},
+            json_body={
+                "snippet": {"title": self.title, "scheduledStartTime": now},
+                "status": {
+                    "privacyStatus": "unlisted",
+                    "selfDeclaredMadeForKids": False,
+                },
+                "contentDetails": {
+                    "enableAutoStart": True,
+                    "enableAutoStop": True,
+                    "latencyPreference": "normal",
+                    "enableDvr": False,
+                    "monitorStream": {"enableMonitorStream": False},
+                },
             },
-        })
+        )
         bid = created["id"]
-        self._write("liveBroadcasts/bind", {"id": bid, "streamId": stream_id, "part": "id,contentDetails"})
+        self._write(
+            "liveBroadcasts/bind",
+            {"id": bid, "streamId": stream_id, "part": "id,contentDetails"},
+        )
         self.broadcast_id = bid
         self.bound_at = time.time()
-        log.info("YouTube: created broadcast %s for this print and bound the printer stream to it", bid)
+        log.info(
+            "YouTube: created broadcast %s for this print and bound the printer stream to it",
+            bid,
+        )
 
     # -- main entry --------------------------------------------------------
     def ensure_live(self):
@@ -268,8 +327,10 @@ class BroadcastManager:
         try:
             stream = self._find_stream()
             if not stream:
-                log.warning("YouTube: no stream on this channel uses YOUTUBE_STREAM_KEY; "
-                            "check the key in .env matches Studio")
+                log.warning(
+                    "YouTube: no stream on this channel uses YOUTUBE_STREAM_KEY; "
+                    "check the key in .env matches Studio"
+                )
                 return False, None
             self._stream_id = stream["id"]
             data_arriving = (stream.get("status") or {}).get("streamStatus") == "active"
@@ -285,12 +346,26 @@ class BroadcastManager:
             # Bound and waiting. Auto-start normally takes it live once data
             # arrives; if it hasn't within a minute, ask YouTube directly.
             now = time.time()
-            if self.nudge_works and data_arriving and now - self.bound_at >= START_NUDGE_SEC and now - self.last_nudge >= START_NUDGE_SEC:
+            if (
+                self.nudge_works
+                and data_arriving
+                and now - self.bound_at >= START_NUDGE_SEC
+                and now - self.last_nudge >= START_NUDGE_SEC
+            ):
                 self.last_nudge = now
                 try:
-                    self._write("liveBroadcasts/transition",
-                                {"broadcastStatus": "live", "id": self.broadcast_id, "part": "id,status"})
-                    log.info("YouTube: data arriving but broadcast still %s; asked it to go live", status)
+                    self._write(
+                        "liveBroadcasts/transition",
+                        {
+                            "broadcastStatus": "live",
+                            "id": self.broadcast_id,
+                            "part": "id,status",
+                        },
+                    )
+                    log.info(
+                        "YouTube: data arriving but broadcast still %s; asked it to go live",
+                        status,
+                    )
                 except urllib.error.HTTPError as e:
                     reason, msg = _http_error_reason(e)
                     if reason == "invalidTransition":
@@ -298,20 +373,38 @@ class BroadcastManager:
                         # (auto-start) works. camera-relay/controller.sh reconnects the
                         # relay when the page has no stream, so stop spending quota.
                         self.nudge_works = False
-                        log.info("YouTube: go-live refused (invalidTransition); waiting for the relay to reconnect")
+                        log.info(
+                            "YouTube: go-live refused (invalidTransition); waiting for the relay to reconnect"
+                        )
                     elif reason != "redundantTransition":
-                        log.warning("YouTube: go-live request failed: HTTP %s %s %s", e.code, reason, msg)
+                        log.warning(
+                            "YouTube: go-live request failed: HTTP %s %s %s",
+                            e.code,
+                            reason,
+                            msg,
+                        )
             return True, None
         except urllib.error.HTTPError as e:
             reason, msg = _http_error_reason(e)
-            scope_problem = reason in ("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT") or (
-                "insufficient" in (msg or "").lower() and "scope" in (msg or "").lower())
+            scope_problem = reason in (
+                "insufficientPermissions",
+                "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+            ) or (
+                "insufficient" in (msg or "").lower() and "scope" in (msg or "").lower()
+            )
             if e.code == 403 and scope_problem:
                 self.disabled = True
-                log.warning("YouTube: the saved token can't create broadcasts (read-only). Run "
-                            "`python3 youtube_auth.py` once to allow it; until then only the lookup runs.")
+                log.warning(
+                    "YouTube: the saved token can't create broadcasts (read-only). Run "
+                    "`python3 youtube_auth.py` once to allow it; until then only the lookup runs."
+                )
             else:
-                log.warning("YouTube: broadcast check failed: HTTP %s %s %s", e.code, reason, msg)
+                log.warning(
+                    "YouTube: broadcast check failed: HTTP %s %s %s",
+                    e.code,
+                    reason,
+                    msg,
+                )
             if e.code in (400, 401):
                 self.yt._access_token = None
             return False, None
