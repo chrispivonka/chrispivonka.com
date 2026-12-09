@@ -174,6 +174,7 @@ class BroadcastManager:
     """
 
     LIVE = ("live", "liveStarting")
+    UNSTARTED = ("created", "ready")
 
     def __init__(self, yt, stream_key, title="3D printer live"):
         self.yt = yt
@@ -183,8 +184,30 @@ class BroadcastManager:
         self.reset()
 
     def reset(self):
-        """Call when a print ends, so the next print gets a fresh broadcast."""
+        """
+        Call when a print ends, so the next print gets a fresh broadcast.
+
+        A broadcast of ours that never went live is deleted here. Left in "ready"
+        with auto-start on and bound to the printer stream, YouTube would start
+        it (the oldest one) the next time data arrives, instead of the next
+        print's broadcast, and that one would sit on "Preparing stream".
+        """
+        if getattr(self, "broadcast_id", None) and not self.disabled:
+            try:
+                current = self._broadcast(self.broadcast_id)
+                status = ((current or {}).get("status") or {}).get("lifeCycleStatus")
+                if status in self.UNSTARTED:
+                    self._delete(self.broadcast_id)
+                    log.info(
+                        "YouTube: deleted broadcast %s, which never went live",
+                        self.broadcast_id,
+                    )
+            except Exception as e:
+                log.warning(
+                    "YouTube: could not clean up broadcast %s: %s", self.broadcast_id, e
+                )
         self.broadcast_id = None
+        self.nudge_works = True
         self.bound_at = 0
         self.writes = 0
         self.last_nudge = 0
@@ -196,6 +219,46 @@ class BroadcastManager:
             raise RuntimeError("write budget for this print used up")
         self.writes += 1
         return self.yt._api(path, params, json_body=json_body, method="POST")
+
+    def _delete(self, broadcast_id):
+        self.yt._api("liveBroadcasts", {"id": broadcast_id}, method="DELETE")
+
+    def _delete_leftovers(self, stream_id):
+        """
+        Delete unstarted broadcasts still bound to the printer stream (from an
+        earlier print, a crash, or a restart). YouTube auto-starts the oldest
+        bound one when data arrives, so any leftover steals the stream.
+        """
+        data = self.yt._api(
+            "liveBroadcasts",
+            {
+                "part": "id,status,contentDetails",
+                "mine": "true",
+                "broadcastType": "all",
+                "maxResults": 50,
+            },
+        )
+        for item in data.get("items") or []:
+            bound = (item.get("contentDetails") or {}).get("boundStreamId")
+            status = (item.get("status") or {}).get("lifeCycleStatus")
+            if (
+                bound == stream_id
+                and status in self.UNSTARTED
+                and item.get("id") != self.broadcast_id
+            ):
+                try:
+                    self._delete(item["id"])
+                    log.info(
+                        "YouTube: deleted leftover broadcast %s (%s) bound to the printer stream",
+                        item["id"],
+                        status,
+                    )
+                except Exception as e:
+                    log.warning(
+                        "YouTube: could not delete leftover broadcast %s: %s",
+                        item.get("id"),
+                        e,
+                    )
 
     def _find_stream(self):
         data = self.yt._api(
@@ -216,6 +279,7 @@ class BroadcastManager:
         return items[0] if items else None
 
     def _create_and_bind(self, stream_id):
+        self._delete_leftovers(stream_id)
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         created = self._write(
             "liveBroadcasts",
@@ -283,7 +347,8 @@ class BroadcastManager:
             # arrives; if it hasn't within a minute, ask YouTube directly.
             now = time.time()
             if (
-                data_arriving
+                self.nudge_works
+                and data_arriving
                 and now - self.bound_at >= START_NUDGE_SEC
                 and now - self.last_nudge >= START_NUDGE_SEC
             ):
@@ -303,7 +368,15 @@ class BroadcastManager:
                     )
                 except urllib.error.HTTPError as e:
                     reason, msg = _http_error_reason(e)
-                    if reason != "redundantTransition":
+                    if reason == "invalidTransition":
+                        # YouTube refuses manual go-live here; only a fresh connect
+                        # (auto-start) works. camera-relay/controller.sh reconnects the
+                        # relay when the page has no stream, so stop spending quota.
+                        self.nudge_works = False
+                        log.info(
+                            "YouTube: go-live refused (invalidTransition); waiting for the relay to reconnect"
+                        )
+                    elif reason != "redundantTransition":
                         log.warning(
                             "YouTube: go-live request failed: HTTP %s %s %s",
                             e.code,

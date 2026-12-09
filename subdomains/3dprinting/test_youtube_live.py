@@ -153,6 +153,7 @@ class FakeApi:
         self.calls = []
         self._access_token = "tok"
         self.already_live = None
+        self.listed = []  # what a "mine" broadcast listing returns
 
     def active_video_id(self):
         return True, self.already_live
@@ -163,6 +164,11 @@ class FakeApi:
             raise self.errors[path]
         if path == "liveStreams":
             return {"items": self.streams}
+        if path == "liveBroadcasts" and method == "DELETE":
+            self.broadcasts.pop(params["id"], None)
+            return {}
+        if path == "liveBroadcasts" and "mine" in params:
+            return {"items": self.listed}
         if path == "liveBroadcasts" and method == "POST":
             self.broadcasts["new1"] = "created"
             return {"id": "new1"}
@@ -177,6 +183,9 @@ class FakeApi:
 
     def writes(self):
         return [c[1] for c in self.calls if c[0] == "POST"]
+
+    def deleted(self):
+        return [c[2]["id"] for c in self.calls if c[0] == "DELETE"]
 
 
 def stream(key="k", active=True):
@@ -200,13 +209,13 @@ class EnsureLive(unittest.TestCase):
         m = youtube_live.BroadcastManager(api, "k")
         self.assertEqual(m.ensure_live(), (True, None))
         self.assertEqual(api.writes(), ["liveBroadcasts", "liveBroadcasts/bind"])
-        body = api.calls[1][3]
+        posts = [c for c in api.calls if c[0] == "POST"]
+        body = posts[0][3]
         self.assertTrue(body["contentDetails"]["enableAutoStart"])
         self.assertTrue(body["contentDetails"]["enableAutoStop"])
         self.assertEqual(body["status"]["privacyStatus"], "unlisted")
         self.assertEqual(
-            api.calls[2][2],
-            {"id": "new1", "streamId": "s1", "part": "id,contentDetails"},
+            posts[1][2], {"id": "new1", "streamId": "s1", "part": "id,contentDetails"}
         )
 
     def test_returns_video_id_once_live(self):
@@ -277,6 +286,80 @@ class EnsureLive(unittest.TestCase):
         self.assertEqual(m.ensure_live(), (False, None))
         self.assertTrue(m.disabled)
         self.assertEqual(m.ensure_live(), (False, None))
+
+    def test_deletes_leftover_unstarted_broadcasts_bound_to_the_stream(self):
+        # Yesterday's broadcast left in "ready" made YouTube auto-start it instead of today's.
+        api = FakeApi([stream()])
+        api.listed = [
+            {
+                "id": "old_ready",
+                "status": {"lifeCycleStatus": "ready"},
+                "contentDetails": {"boundStreamId": "s1"},
+            },
+            {
+                "id": "old_created",
+                "status": {"lifeCycleStatus": "created"},
+                "contentDetails": {"boundStreamId": "s1"},
+            },
+            {
+                "id": "done",
+                "status": {"lifeCycleStatus": "complete"},
+                "contentDetails": {"boundStreamId": "s1"},
+            },
+            {
+                "id": "live_other",
+                "status": {"lifeCycleStatus": "live"},
+                "contentDetails": {"boundStreamId": "s1"},
+            },
+            {
+                "id": "other_key",
+                "status": {"lifeCycleStatus": "ready"},
+                "contentDetails": {"boundStreamId": "s2"},
+            },
+        ]
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        self.assertEqual(sorted(api.deleted()), ["old_created", "old_ready"])
+        self.assertEqual(api.writes(), ["liveBroadcasts", "liveBroadcasts/bind"])
+
+    def test_reset_deletes_a_broadcast_that_never_went_live(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "ready"
+        m.reset()
+        self.assertEqual(api.deleted(), ["new1"])
+
+    def test_reset_keeps_a_broadcast_that_went_live(self):
+        api = FakeApi([stream()])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "live"
+        m.reset()
+        self.assertEqual(api.deleted(), [])
+
+    def test_stops_nudging_after_invalid_transition(self):
+        body = json.dumps(
+            {
+                "error": {
+                    "message": "Invalid transition",
+                    "errors": [{"reason": "invalidTransition"}],
+                }
+            }
+        ).encode()
+        api = FakeApi([stream(active=True)])
+        m = youtube_live.BroadcastManager(api, "k")
+        m.ensure_live()
+        api.broadcasts["new1"] = "ready"
+        api.errors["liveBroadcasts/transition"] = urllib.error.HTTPError(
+            "u", 403, "forbidden", {}, io.BytesIO(body)
+        )
+        m.bound_at -= 1000
+        m.ensure_live()
+        self.assertFalse(m.nudge_works)
+        m.last_nudge -= 1000
+        m.ensure_live()
+        self.assertEqual(api.writes().count("liveBroadcasts/transition"), 1)
 
     def test_write_budget_caps_quota_use(self):
         api = FakeApi([stream()])
