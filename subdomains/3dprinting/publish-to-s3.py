@@ -865,7 +865,8 @@ class BambuMQTTPublisher:
         if reason_code.is_failure:
             if self.mode == "lan":
                 log.error(
-                    "MQTT connect failed (%s) — check IP/serial/access code", reason_code
+                    "MQTT connect failed (%s) — check IP/serial/access code",
+                    reason_code,
                 )
             else:
                 log.error(
