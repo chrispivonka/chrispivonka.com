@@ -1,229 +1,170 @@
 # chrispivonka.com
 
-[![CI](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/ci.yml/badge.svg)](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/ci.yml)
-[![Deploy](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/deploy.yml/badge.svg)](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/deploy.yml)
+[![Pipeline](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/chrispivonka/chrispivonka.com/actions/workflows/pipeline.yml)
+[![Release](https://img.shields.io/github/v/release/chrispivonka/chrispivonka.com?sort=semver)](https://github.com/chrispivonka/chrispivonka.com/releases/latest)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fchrispivonka.com&label=chrispivonka.com)](https://chrispivonka.com)
+[![Last commit](https://img.shields.io/github/last-commit/chrispivonka/chrispivonka.com/main)](https://github.com/chrispivonka/chrispivonka.com/commits/main)
+[![Open PRs](https://img.shields.io/github/issues-pr/chrispivonka/chrispivonka.com)](https://github.com/chrispivonka/chrispivonka.com/pulls)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Personal portfolio website for Chris Pivonka - Software Engineer specializing in full-stack web development.
+[![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952b3?logo=bootstrap&logoColor=white)](https://getbootstrap.com)
+[![Notion](https://img.shields.io/badge/blog-Notion-000000?logo=notion)](infra/blog-webhook/SETUP.md)
+[![AWS SAM](https://img.shields.io/badge/subdomains-AWS%20SAM-ff9900?logo=amazonaws&logoColor=white)](infra/)
+[![npm](https://img.shields.io/badge/package%20manager-npm-cb3837?logo=npm)](https://www.npmjs.com)
+[![AWS](https://img.shields.io/badge/hosted%20on-AWS%20S3%20%2B%20CloudFront-232f3e?logo=amazonwebservices)](https://aws.amazon.com)
+[![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](.github/dependabot.yml)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-fe5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org)
 
-## Features
+Chris Pivonka's personal site: portfolio, resume, projects, a blog written in Notion, a contact
+form, and two subdomains, a live 3D-printing lab and a cat camera.
 
-- **Responsive Design** - Built with Bootstrap 5.2 for mobile-first, accessible layouts
-- **Blog** - Posts written in Notion, published to `/blog/` on a webhook (see [infra/blog-webhook/SETUP.md](infra/blog-webhook/SETUP.md))
-- **Contact Form** - Secure contact form with AWS Lambda backend and SES email integration
-- **Security Hardening** - CSRF protection, rate limiting, input validation, and security headers
-- **CI/CD Pipeline** - Automated testing, releases, and deployment with GitHub Actions
-- **Performance Monitoring** - Lighthouse CI for continuous performance tracking
-- **SEO Optimized** - Meta tags, sitemap, robots.txt, and Open Graph support
-- **Accessibility** - WCAG compliant with semantic HTML and ARIA labels
+| Site | What it is | Access |
+| --- | --- | --- |
+| [chrispivonka.com](https://chrispivonka.com) | The main site: home, projects, resume, contact | Everyone |
+| [chrispivonka.com/blog/](https://chrispivonka.com/blog/) | Posts written in Notion | Everyone |
+| `3dprinting.chrispivonka.com` | 3D Printing & Hardware Lab: live printer telemetry, camera and print requests | Google sign-in (allowlist); `AdminEmails` manage the queue |
+| `kittycam.chrispivonka.com` | Kitty-Cam livestream | Google sign-in |
 
-## Quick Start
+## Contents
 
-### Prerequisites
-
-- Node.js 24.13.1 LTS or higher
-- VS Code with Dev Containers extension (recommended)
-
-### Local Development
-
-```bash
-# Install dependencies (optional - for local server)
-npm install
-
-# Start dev server
-npx live-server
-
-# Or use Python's built-in server
-python3 -m http.server 8000
-```
-
-Open http://localhost:8000 (or configured port) in your browser.
-
-### Using Dev Container
-
-1. Open the project in VS Code
-2. Press `Cmd+Shift+P` (Mac) or `Ctrl+Shift+P` (Windows/Linux)
-3. Select "Dev Containers: Reopen in Container"
-4. Dev container will start with all tools configured
-
-## Project Structure
-
-```
-.
-├── index.html              # Home page
-├── contact.html            # Contact form page
-├── projects.html           # Portfolio projects
-├── resume.html             # Resume/experience
-├── css/
-│   └── styles.css          # Main stylesheet
-├── js/
-│   ├── scripts.js          # Common JavaScript
-│   └── contact-validation.js # Form validation & submission
-├── assets/                 # Images and static files
-├── partials/               # Reusable HTML fragments
-├── .github/workflows/      # GitHub Actions CI/CD
-│   ├── ci.yml              # Continuous Integration
-│   ├── release.yml         # Semantic versioning & releases
-│   └── deploy.yml          # S3 & GitHub Pages deployment
-└── .devcontainer/          # Dev container configuration
-```
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Blog](#blog)
+- [Testing](#testing)
+- [CI/CD and releases](#cicd-and-releases)
+- [Infrastructure](#infrastructure)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Architecture
 
-### Frontend
-
-- **HTML5** - Semantic markup with accessibility considerations
-- **CSS3** - Bootstrap 5.2 with custom styles
-- **JavaScript** - Vanilla JS with no external dependencies (except Bootstrap)
-
-### Backend
-
-- **AWS Lambda** - Serverless contact form handler
-- **AWS SES** - Email delivery for contact submissions
-- **AWS DynamoDB** - Rate limiting (5 requests/hour per IP)
-- **AWS API Gateway** - REST API endpoint with CORS
-
-### Infrastructure
-
-- **AWS S3** - Static website hosting
-- **AWS CloudFront** - CDN with cache invalidation
-- **GitHub Pages** - Secondary deployment target
-
-## Security
-
-The project implements comprehensive security measures:
-
-- **CSRF Protection** - HMAC-SHA256 token validation on forms
-- **Rate Limiting** - DynamoDB-based per-IP rate limiting (no additional costs)
-- **Input Validation** - Client-side and server-side sanitization
-- **Security Headers** - X-Frame-Options, HSTS, X-Content-Type-Options
-- **Subresource Integrity** - SRI hashes for all CDN resources
-- **CORS Configuration** - Properly configured API Gateway CORS
-- **Permissions Policy** - Restricts browser feature access
-
-For detailed security information, see [SECURITY.md](./SECURITY.md)
-
-## CI/CD Pipeline
-
-The project uses a three-stage pipeline:
-
-```
-Commit/PR → CI Validation → Release (on main) → Deploy to S3
+```mermaid
+flowchart LR
+  visitor([Visitor]) --> cf[CloudFront] --> s3[(S3: site + blog)]
+  visitor -- contact form --> ses[aws-ses-contact-form-handler<br/>API Gateway + Lambda + SES]
+  notion[(Notion database)] -- webhook --> relay[blog-webhook Lambda] --> gh[Publish blog workflow]
+  gh --> s3
+  visitor --> sub[3dprinting / kittycam<br/>CloudFront + Lambda@Edge + S3]
+  printer[[Bambu printer + publisher]] --> sub
 ```
 
-### Stage 1: Continuous Integration (CI)
+- **Site:** static HTML, CSS and vanilla JavaScript with Bootstrap; there's no build step for the
+  pages. The deploy stamps build info into them and syncs them to S3 behind CloudFront.
+- **Contact form:** `js/contact-validation.js` validates and posts to the
+  [aws-ses-contact-form-handler](https://github.com/chrispivonka/aws-ses-contact-form-handler) API.
+- **Blog:** posts live in a Notion database; publishing one triggers a rebuild of `/blog/` (see
+  [Blog](#blog)).
+- **Subdomains:** each is a SAM stack of CloudFront, Lambda@Edge (Google OAuth 2 with PKCE) and
+  S3, plus Lambda APIs. The 3D-printing lab gets live telemetry from a publisher next to the
+  printer (`subdomains/3dprinting/publish-to-s3.py`, run in Docker).
 
-Runs on all pushes and pull requests:
+## Repository layout
 
-- HTML validation
-- Broken link detection
-- Spell checking
-- Security scanning (Trivy)
-- Lighthouse performance audits
-- Dependency vulnerability checks
+```
+index.html, projects.html, resume.html, contact.html   The main site's pages
+css/, js/, assets/, partials/   Styles, scripts, images and shared HTML fragments
+scripts/
+  deploy-site.sh       The main site's deploy
+  deploy-subdomain.sh  A subdomain's SAM stack and pages: deploy-subdomain.sh 3dprinting|kittycam
+  build-blog.mjs       Builds /blog/ from Notion
+  publish-blog.sh      Builds and publishes the blog
+  stamp-build.mjs      Stamps the commit and test results into the pages
+  go-live.sh           Points the kittycam page at a new YouTube stream, no redeploy
+  ci.sh                Extra CI check: spelling (codespell)
+infra/
+  3dprinting/, kittycam/   SAM stacks for the subdomains (with SETUP.md each)
+  blog-webhook/            SAM stack: the Notion webhook relay (with SETUP.md)
+subdomains/
+  3dprinting/          The lab's pages, the printer publisher (Python, Docker) and camera relay
+  kittycam/            The livestream page
+__tests__/             Jest tests
+```
 
-### Stage 2: Release
+## Getting started
 
-Triggered after CI passes on `main`:
+### Prerequisites
 
-- Semantic versioning with `release-please`
-- Automatic changelog generation
-- Git tag creation
-- GitHub release creation
+| Tool | Version | Pinned in |
+| --- | --- | --- |
+| [Node.js](https://nodejs.org) | 26 | install the current release |
+| [Python](https://www.python.org) | 3 | `npm run serve`; the 3D-printing publisher uses 3.15 (its `Dockerfile`) |
+| [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) | 1.x | only for subdomain work |
 
-### Stage 3: Deployment
+### Run the site locally
 
-Triggered after Release succeeds:
+```sh
+npm install
+npm run serve        # http://localhost:8000
+```
 
-- Deploy to S3 bucket
-- CloudFront cache invalidation
-- Deploy to GitHub Pages (backup)
+The Dev Container (`.devcontainer/`) has everything installed.
 
-## GitHub Secrets
+## Scripts
 
-The following secrets are required for deployment:
+| Command | What it does |
+| --- | --- |
+| `npm run serve` | Serve the site at <http://localhost:8000> |
+| `npm run lint` | ESLint on `js/` (no warnings allowed) |
+| `npm test` | The Jest suite |
+| `npm run blog:build` | Build `/blog/` from Notion (needs `NOTION_TOKEN` and `NOTION_DATABASE_ID`) |
+| `npm run blog:preview` | Build the blog from the sample fixture, no Notion needed |
+| `npm run audit` | `npm audit` at high severity |
 
-- `AWS_ACCESS_KEY_ID` - AWS IAM user access key
-- `AWS_SECRET_ACCESS_KEY` - AWS IAM user secret key
-- `AWS_S3_BUCKET` - S3 bucket name (e.g., `chrispivonka.com`)
-- `AWS_CLOUDFRONT_DISTRIBUTION_ID` - CloudFront distribution ID (optional)
-- `AUTOMATION_BOT_APP_ID` - GitHub App ID for auto-release (optional)
-- `AUTOMATION_BOT_PRIVATE_KEY` - GitHub App private key (optional)
-- `NOTION_TOKEN` - Notion integration secret for the blog build
-- `NOTION_DATABASE_ID` - Notion database holding blog posts
+## Blog
 
-## Development Workflow
+Posts are written in a Notion database. Setting a post's **Status** to **Published** sends a Notion
+webhook to the `blog-webhook` relay (`infra/blog-webhook`), which triggers the **Publish blog**
+workflow (`publish-blog.yml`). It rebuilds `/blog/` with `scripts/build-blog.mjs` and uploads it, so
+a post is live within a couple of minutes. The workflow also runs on demand and when the builder
+changes. Setup is in [infra/blog-webhook/SETUP.md](infra/blog-webhook/SETUP.md).
 
-1. Create a feature branch: `git checkout -b feature/my-feature`
-2. Make your changes
-3. Commit with descriptive messages: `git commit -m "Add new feature"`
-4. Push to remote: `git push origin feature/my-feature`
-5. Create a Pull Request to `dev` branch
-6. CI checks will run automatically
-7. After approval, merge to `dev`
-8. Create a PR from `dev` to `main` to trigger release
-9. After release, deployment happens automatically
+## Testing
 
-## Technologies Used
+- **Jest** (`__tests__/`): contact validation, the blog renderer and webhook relay, build stamping,
+  the 3D-printing formatter, system status and the shared scripts.
+- **Spelling:** `scripts/ci.sh` runs codespell.
+- **Python:** ruff checks the 3D-printing publisher, and CI builds both Docker images.
 
-### Runtime Dependencies
+## CI/CD and releases
 
-- **Bootstrap 5.2.3** - Frontend framework
-- **Bootstrap Icons 1.8.1** - Icon library
-- **Google Fonts** - Plus Jakarta Sans typeface
+CI and deploys come from the shared
+[`chrispivonka/github-actions`](https://github.com/chrispivonka/github-actions) pipeline
+(`.github/workflows/pipeline.yml`), which detects the languages in the repo and runs the matching
+checks.
 
-### Development Tools
+| Event | What happens |
+| --- | --- |
+| Pull request | PR title check, secret and vulnerability scans, workflow lint, `lint`, `test`, Python and Docker checks, then `scripts/ci.sh` |
+| Merge to `main` | CI, then a release; `feat`, `fix`, `perf`, `refactor`, `revert` or breaking changes also deploy the site and both subdomains |
+| Notion publish | `publish-blog.yml` rebuilds and uploads the blog |
+| Manual run | Redeploy a release tag to production (rollback) |
 
-- **GitHub Actions** - CI/CD automation
-- **release-please** - Semantic versioning
-- **yamllint** - Workflow validation
-- **Lighthouse CI** - Performance monitoring
-- **Trivy** - Security scanning
+- **There are no preview environments.** Merging to `main` is what goes live.
+- PR titles must follow [Conventional Commits](https://www.conventionalcommits.org); the title
+  decides whether a merge deploys.
+- Dependabot opens weekly updates for npm, Docker images and GitHub Actions. Updates, majors
+  included, merge themselves once the pipeline passes (`merge-when-green.yml`).
 
-### Infrastructure
+## Infrastructure
 
-- **AWS Lambda** - Serverless computing
-- **AWS SES** - Email service
-- **AWS DynamoDB** - NoSQL database
-- **AWS S3** - Object storage
-- **AWS CloudFront** - Content delivery network
-- **AWS API Gateway** - API management
+| Deployment | Script | Region | AWS role |
+| --- | --- | --- | --- |
+| `site` | `scripts/deploy-site.sh`: sync to S3, invalidate CloudFront | us-west-2 | the default deploy role |
+| `3dprinting` | `scripts/deploy-subdomain.sh 3dprinting`: `sam deploy`, then the pages | us-east-1 | `PRINTING_DEPLOY_ROLE_ARN` |
+| `kittycam` | `scripts/deploy-subdomain.sh kittycam`: `sam deploy`, then the page | us-east-1 | `KITTYCAM_DEPLOY_ROLE_ARN` |
 
-## Performance
+AWS access uses OIDC roles that trust only this repository's `production` environment, so no keys
+are stored. The bucket, distribution and hosted-zone IDs and the stream settings are secrets in that
+environment. Each subdomain's one-time setup (certificates, OAuth app, hosted zone) is in its
+`infra/*/SETUP.md`.
 
-Lighthouse CI targets (realistic for CI test environment):
+## Contributing
 
-- **Performance**: 0.70 (accounts for test environment limitations without CDN/compression)
-- **Accessibility**: 0.95
-- **Best Practices**: 0.89
-- **SEO**: 0.95
-
-**Note**: True 100/100 requires production deployment with infrastructure (CDN, gzip compression, caching headers). These thresholds catch regressions while remaining achievable in automated testing.
-
-Current status monitored in GitHub Actions with each commit.
-
-## Browser Support
-
-- Chrome/Edge (latest)
-- Firefox (latest)
-- Safari (latest)
-- Mobile browsers (iOS Safari, Chrome Mobile)
-
-## Accessibility
-
-- WCAG 2.1 AA compliant
-- Semantic HTML structure
-- ARIA labels on interactive elements
-- Keyboard navigation support
-- Color contrast ratios > 4.5:1
+This is a personal site, but suggestions are welcome. Branch from `main`, keep pull request titles
+in Conventional Commit form, and make sure `npm run lint` and `npm test` pass.
 
 ## License
 
-MIT - Feel free to use this as a template for your own portfolio.
-
-## Contact
-
-For questions or inquiries, visit https://chrispivonka.com/contact.html
-
----
-
-Generated with ❤️ for web development
+MIT: feel free to use this as a template for your own portfolio.
