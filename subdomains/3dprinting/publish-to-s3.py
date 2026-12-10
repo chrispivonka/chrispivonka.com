@@ -843,7 +843,8 @@ class BambuMQTTPublisher:
         self._stop = False
 
         self.client = mqtt.Client(
-            client_id=f"chrispivonka-3dprinting-{uuid.uuid4().hex[:8]}"
+            mqtt.CallbackAPIVersion.VERSION2,
+            client_id=f"chrispivonka-3dprinting-{uuid.uuid4().hex[:8]}",
         )
         if mode == "lan":
             self.client.username_pw_set(LAN_MQTT_USERNAME, access_code)
@@ -860,26 +861,27 @@ class BambuMQTTPublisher:
         self.client.on_message = self._on_message
         self.client.on_disconnect = self._on_disconnect
 
-    def _on_connect(self, client, userdata, flags, rc):
-        if rc != 0:
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code.is_failure:
             if self.mode == "lan":
                 log.error(
-                    "MQTT connect failed (rc=%s) — check IP/serial/access code", rc
+                    "MQTT connect failed (%s) — check IP/serial/access code",
+                    reason_code,
                 )
             else:
                 log.error(
-                    "MQTT connect failed (rc=%s) — cloud token may be invalid/expired, "
+                    "MQTT connect failed (%s) — cloud token may be invalid/expired, "
                     "run: python3 bambu_cloud_login.py",
-                    rc,
+                    reason_code,
                 )
             return
         log.info("Connected to %s MQTT broker", self.mode)
         client.subscribe(f"device/{self.serial}/report")
         self._request_pushall()
 
-    def _on_disconnect(self, client, userdata, rc):
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties):
         log.warning(
-            "Disconnected from %s MQTT broker (rc=%s), will retry", self.mode, rc
+            "Disconnected from %s MQTT broker (%s), will retry", self.mode, reason_code
         )
 
     def _request_pushall(self):
