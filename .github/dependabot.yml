@@ -37,6 +37,24 @@ updates:
       prefix: fix
       include: scope
 
+  - package-ecosystem: pip
+    directory: /subdomains/3dprinting
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
